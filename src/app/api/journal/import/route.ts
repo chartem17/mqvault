@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
 import { rateLimited, type RateLimit } from "@/lib/auth/auth-api";
 
@@ -59,7 +60,8 @@ export async function POST(request: Request) {
   const invalid = cleaned.filter(trade => trade === null).length;
   const candidates = cleaned.filter((trade): trade is ImportedTrade => trade !== null);
 
-  const { data: existing, error: readError } = await db.from("journal_trades").select("symbol, direction, opened_at, closed_at, entry_price, exit_price, volume, gross_pnl, external_id, ticket").eq("account_id", body.account_id).eq("user_id", ownerId).limit(20000);
+  // All of the account's trades, page by page (one request returns at most 1000): duplicates hide in old trades too.
+  const { data: existing, error: readError } = await fetchAllPages((from, to) => db.from("journal_trades").select("symbol, direction, opened_at, closed_at, entry_price, exit_price, volume, gross_pnl, external_id, ticket").eq("account_id", body.account_id).eq("user_id", ownerId).order("id").range(from, to));
   if (readError) return json({ error: "Failed to read existing trades" }, 500);
   const known = (existing ?? []).flatMap(row => [row, ...(row.ticket && row.ticket !== row.external_id ? [{ ...row, external_id: row.ticket }] : [])]);
   const { fresh, duplicates, shifted } = splitDuplicates(candidates, known);

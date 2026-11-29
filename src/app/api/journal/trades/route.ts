@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { parseTradeReview, reviewFromInput } from "@/lib/journal/trade-review";
 import { calibrateValuePerLot, derivedFinancials, financialsChanged, type FinancialContext } from "@/lib/journal/trade-financials";
@@ -197,19 +198,21 @@ export async function GET(request: NextRequest) {
     if (context instanceof Response) return context;
     const { db, ownerId } = context;
 
-    const { data, error } = await db
+    // Every trade, page by page: the API caps one request at 1000 rows, and statistics need all of them.
+    const { data, error, truncated } = await fetchAllPages((from, to) => db
       .from("journal_trades")
       .select("*")
       .eq("user_id", ownerId)
       .order("opened_at", { ascending: false })
-      .limit(1000);
+      .order("id", { ascending: false })
+      .range(from, to));
 
     if (error) {
       console.error("GET /journal/trades error:", error);
-      return fail(500, "Failed to fetch journal trades", error.message);
+      return fail(500, "Failed to fetch journal trades", error instanceof Error ? error.message : (error as { message?: string }).message);
     }
 
-    return NextResponse.json({ data: (data ?? []).map(mapRow) });
+    return NextResponse.json({ data: data.map(mapRow), truncated });
   } catch (error) {
     console.error("GET /journal/trades unexpected:", error);
     return fail(500, "Unexpected server error");
