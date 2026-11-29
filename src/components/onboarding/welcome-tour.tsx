@@ -14,7 +14,7 @@ import { shouldOfferTour, TOUR_STEPS } from "@/lib/onboarding/tour";
 import { tabPath } from "@/lib/navigation/workspace-routes";
 import { endTourRequest, useTourRequested } from "./tour-request";
 import { track } from "@/components/analytics/track";
-import { TourSpotlight, useTourTargets } from "./tour-spotlight";
+import { TourSpotlight, useHoldScroll, useTourTargets, type Hole } from "./tour-spotlight";
 import { TourVisualExample } from "./tour-visuals";
 
 type Phase = "idle" | "tour" | "ended";
@@ -39,9 +39,11 @@ export function WelcomeTour() {
 
   const step = TOUR_STEPS[index];
   const last = index === TOUR_STEPS.length - 1;
-  const holes = useTourTargets(active ? step.targets : [], `${active}-${step.key}`, phone ? "top" : "center");
   // Phone: a step has two halves — read the text, then "Next" shows the highlighted element with one short line.
   const [showing, setShowing] = useState(false);
+  // On entering the second half the hook runs again and brings the target to the top of the screen.
+  const holes = useTourTargets(active ? step.targets : [], `${active}-${step.key}-${phone && showing}`, phone ? "top" : "center");
+  useHoldScroll(active && phone && showing && holes.length > 0);
   const canShow = phone && Boolean(step.hint) && holes.length > 0;
 
   const close = useCallback((status: "skipped" | "done") => {
@@ -102,12 +104,16 @@ export function WelcomeTour() {
 
   // Phone, second half of a step: only the outline and a small bubble beside it.
   if (phone && showing && holes.length) {
-    const hole = holes[0];
-    const below = hole.y + hole.h / 2 < window.innerHeight / 2;
-    const position = below ? { top: Math.min(hole.y + hole.h + 12, window.innerHeight - 220) } : { bottom: Math.max(window.innerHeight - hole.y + 12, 84) };
+    // Outline several elements only when they fit together in under half the screen; else just the first.
+    const all = { top: Math.min(...holes.map(h => h.y)), bottom: Math.max(...holes.map(h => h.y + h.h)) };
+    const shown: Hole[] = all.bottom - all.top < window.innerHeight * 0.45 ? holes : holes.slice(0, 1);
+    const top = Math.min(...shown.map(h => h.y)), bottom = Math.max(...shown.map(h => h.y + h.h));
+    // The bubble goes into the larger free space: under the outline or above it (header ≈ 72 px, tab bar ≈ 84 px).
+    const spaceBelow = window.innerHeight - 84 - bottom, spaceAbove = top - 72;
+    const position = spaceBelow >= spaceAbove ? { top: Math.min(bottom + 12, window.innerHeight - 84 - 200) } : { bottom: Math.max(window.innerHeight - top + 12, 84) };
     return <>
-      <TourSpotlight holes={holes} />
-      <section role="dialog" aria-modal="false" aria-labelledby="tour-title" className="fixed inset-x-3 z-50 rounded-2xl border border-primary/50 bg-card p-4 shadow-2xl" style={position}>
+      <TourSpotlight holes={shown} />
+      <section data-tour-bubble role="dialog" aria-modal="false" aria-labelledby="tour-title" className="fixed inset-x-3 z-50 rounded-2xl border border-primary/50 bg-card p-4 shadow-2xl" style={position}>
         <p className="text-xs text-muted-foreground" aria-live="polite">{t("Step {step} of {total}", { step: String(index + 1), total: String(TOUR_STEPS.length) })}</p>
         <h2 id="tour-title" className="mt-1 text-sm font-semibold text-foreground">{t(step.title)}</h2>
         {step.hint && <p className="mt-1 text-sm leading-6 text-muted-foreground">{t(step.hint)}</p>}

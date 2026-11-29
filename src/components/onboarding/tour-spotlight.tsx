@@ -39,8 +39,8 @@ export function useTourTargets(targets: readonly string[], stepKey: string, alig
         scrolled = true;
         const first = document.querySelector<HTMLElement>(`[data-tour="${list.find(id => document.querySelector(`[data-tour="${id}"]`))}"]`);
         const box = first?.getBoundingClientRect();
-        // Phone: the card takes the lower part of the screen, so the target goes to the top, just under the header.
-        if (first && box && align === "top" && (box.top < 72 || box.top > window.innerHeight * 0.3) && first.closest("nav") === null) window.scrollTo({ top: Math.max(0, window.scrollY + box.top - 84), behavior: "smooth" });
+        // Phone: the target goes to the top, just under the header, at once (the page is held still while it is shown).
+        if (first && box && align === "top" && (box.top < 72 || box.top > window.innerHeight * 0.3) && first.closest("nav") === null) window.scrollTo({ top: Math.max(0, window.scrollY + box.top - 84), behavior: "auto" });
         else if (first && box && align === "center" && (box.top < 80 || box.bottom > window.innerHeight - 80)) first.scrollIntoView({ block: "center", behavior: "smooth" });
       }
     };
@@ -73,4 +73,20 @@ export function TourSpotlight({ holes }: { holes: Hole[] }) {
     </svg>
     {holes.map((hole, i) => <div key={i} className="tour-ring absolute rounded-[14px] border-2 border-primary transition-[left,top,width,height] duration-300" style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />)}
   </div>;
+}
+
+/**
+ * Holds the page still while a phone shows a highlighted element: iOS repaints the outline late during momentum
+ * scrolling, so it would float away from what it marks. Touches inside `[data-tour-bubble]` still work.
+ */
+export function useHoldScroll(hold: boolean) {
+  useEffect(() => {
+    if (!hold) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    const stop = (event: TouchEvent) => { if (!(event.target as Element | null)?.closest?.("[data-tour-bubble]")) event.preventDefault(); };
+    document.addEventListener("touchmove", stop, { passive: false });
+    return () => { root.style.overflow = previous; document.removeEventListener("touchmove", stop); };
+  }, [hold]);
 }
