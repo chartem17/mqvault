@@ -32,7 +32,7 @@ export const WIDGETS: readonly WidgetMeta[] = [
   { key: "sessions", title: msg("Sessions"), description: msg("Result by trading session"), group: "breakdowns", w: 4, h: 7, minW: 3, minH: 4, maxW: 12, maxH: 14 },
   { key: "risk", title: msg("Risk"), description: msg("Average and maximum risk per trade"), group: "breakdowns", w: 5, h: 5, minW: 3, minH: 3, maxW: 12, maxH: 10 },
   { key: "emotions", title: msg("Emotions"), description: msg("Result by emotion"), group: "breakdowns", w: 7, h: 5, minW: 3, minH: 3, maxW: 12, maxH: 14 },
-  { key: "earn_lose", title: msg("Where I earn / lose"), description: msg("R by symbol, session, weekday, hour or setup"), group: "breakdowns", w: 6, h: 9, minW: 4, minH: 5, maxW: 12, maxH: 16 },
+  { key: "earn_lose", title: msg("Where I earn / lose"), description: msg("R by symbol, session, weekday, hour or setup"), group: "breakdowns", w: 6, h: 7, minW: 4, minH: 5, maxW: 12, maxH: 16 },
   { key: "weekday_hour", title: msg("Weekday × hour"), description: msg("Average R by opening time"), group: "breakdowns", w: 6, h: 7, minW: 5, minH: 5, maxW: 12, maxH: 10 },
   { key: "news_impact", title: msg("News ↔ trades"), description: msg("Results near red news and without, by event and currency"), group: "breakdowns", w: 12, h: 9, minW: 5, minH: 6, maxW: 12, maxH: 16 },
 ];
@@ -44,7 +44,10 @@ export function widgetMeta(key: string): WidgetMeta | undefined { return BY_KEY.
 export type LayoutItem = { key: string; x: number; y: number; w: number; h: number };
 export type DashboardLayout = { version: 1; items: LayoutItem[]; mobile: string[] };
 
-/** The default arrangement: the Overview as it looked before it became customisable. */
+/**
+ * The default arrangement, taken from the owner's own Overview (2026-11-29): rows fill the full width,
+ * "Where I earn / lose" and "Weekday × hour" side by side at the same height, news impact across the bottom.
+ */
 const DEFAULT_POSITIONS: Record<string, [number, number]> = {
   net_pnl: [0, 0], winrate: [3, 0], avg_r: [6, 0], profit_factor: [9, 0],
   equity: [0, 2], calendar: [8, 2],
@@ -54,7 +57,7 @@ const DEFAULT_POSITIONS: Record<string, [number, number]> = {
   monthly: [0, 23], symbols: [4, 23], sessions: [8, 23],
   risk: [0, 30], emotions: [5, 30],
   earn_lose: [0, 35], weekday_hour: [6, 35],
-  news_impact: [0, 44],
+  news_impact: [0, 42],
 };
 
 export function defaultItems(): LayoutItem[] {
