@@ -27,7 +27,9 @@ export default function SignupPage() {
     if (password.length < PASSWORD_MIN_LENGTH) { setError(t("Password must be at least 10 characters")); return; }
     if (password !== repeat) { setError(t("Passwords do not match")); return; }
     if (!captcha.ready) return;
-    const result = await send("/api/auth/signup", { email, password, locale, timezone: getBrowserTimeZone(), captchaToken: captcha.token });
+    // Invite and referral links: /signup?invite=…&ref=… (ADR 0025); the server validates both.
+    const link = new URLSearchParams(window.location.search);
+    const result = await send("/api/auth/signup", { email, password, locale, timezone: getBrowserTimeZone(), captchaToken: captcha.token, invite: link.get("invite") ?? undefined, ref: link.get("ref") ?? undefined });
     captcha.reset();
     if (!result.ok) return;
     if (result.data.confirm === false) { window.location.assign("/"); return; }

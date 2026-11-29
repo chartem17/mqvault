@@ -90,8 +90,6 @@ CREATE TABLE public.invite_links (
   max_uses integer CHECK (max_uses > 0),
   uses integer NOT NULL DEFAULT 0 CHECK (uses >= 0),
   trial_days integer CHECK (trial_days BETWEEN 1 AND 365),
-  -- A user who joined through this link may take the founding price while places are left.
-  founding_eligible boolean NOT NULL DEFAULT true,
   expires_at timestamptz,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),

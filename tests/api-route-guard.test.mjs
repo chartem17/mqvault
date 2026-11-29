@@ -25,6 +25,7 @@ const EXEMPT = {
   "api/bridge/pairings/route.ts": { reason: "public pairing request, rate-limited, stores only a code hash", proof: /bridge_rate_limit_hit/ },
   "api/bridge/pairings/[id]/route.ts": { reason: "device signature over its own pairing", proof: /verifySignedRequest\(/ },
   "api/economic-calendar/sync/route.ts": { reason: "bearer token (ADR 0015)", proof: /safeEqual\(/ },
+  "api/admin/billing/route.ts": { reason: "owner only: every handler calls owner(), which resolves the user and requires is_owner (ADR 0025)", proof: /return context\.isOwner \? context : json\(\{ error: "Not found" \}, 404\)/ },
   "api/mt5/health/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },
   "api/mt5/history/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },
   "api/mt5/positions/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },

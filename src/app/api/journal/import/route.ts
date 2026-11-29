@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
 import { rateLimited, type RateLimit } from "@/lib/auth/auth-api";
@@ -44,6 +45,8 @@ function clean(raw: unknown): ImportedTrade | null {
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   // Imports write many rows at once: a separate, tighter budget than single edits.
   const limited = await rateLimited(IMPORTS_PER_USER, ownerId);

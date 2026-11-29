@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { sanitizePlaybook, type PlaybookConfig } from "@/lib/playbook/config";
 import { dayStatus, riskState, windowAt, type PlaybookTrade } from "@/lib/playbook/engine";
@@ -42,6 +43,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   const body = await readBody(request);
   if (!body) return json({ error: "Invalid plan" }, 400);
@@ -91,6 +94,8 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   const body = await readBody(request);
   if (!body || typeof body.id !== "string" || !UUID.test(body.id)) return json({ error: "Invalid plan id" }, 400);

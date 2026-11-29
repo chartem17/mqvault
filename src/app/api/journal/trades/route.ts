@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { parseTradeReview, reviewFromInput } from "@/lib/journal/trade-review";
@@ -223,6 +224,8 @@ export async function POST(request: NextRequest) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (!body) return fail(400, "Invalid JSON body");
 
@@ -284,6 +287,8 @@ export async function PATCH(request: NextRequest) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (!body || typeof body.id !== "string") {
       return fail(400, "id is required");

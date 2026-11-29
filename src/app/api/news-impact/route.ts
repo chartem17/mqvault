@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { featureGuard } from "@/lib/billing/server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
 import { newsCurrenciesForSymbol, newsImpactReport, summarizeTradesNews, NEWS_NEAR_MINUTES, NEWS_RULE_HORIZON_MINUTES, NEWS_WIDE_MINUTES, type NewsEventInput, type NewsTradeInput } from "@/lib/news/news-trades";
@@ -18,6 +19,8 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
 export async function GET(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await featureGuard(context, "newsImpact");
+  if (billing) return billing;
   // Closed beta: the calendar is licensed for the owner's private use (ADR 0013), so other users get
   // "not checked" (no coverage) — the same shape the client already handles when the calendar is empty.
   if (!context.isOwner) return json({ trades: [], coverage: null });

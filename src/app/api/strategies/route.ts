@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { recordAudit } from "@/lib/auth/audit";
 import { parseReviewChips } from "@/lib/journal/trade-review";
 import { resolveUser } from "@/lib/auth/current-user";
@@ -55,6 +56,8 @@ export async function POST(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (typeof body.account_id !== "string" || !STRATEGY_UUID.test(body.account_id)) return json({ error: "Choose a specific account before saving a strategy" }, 400);
     const name = nameOf(body.name);
@@ -80,6 +83,8 @@ export async function PATCH(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (typeof body.id !== "string" || !STRATEGY_UUID.test(body.id)) return json({ error: "Invalid strategy id" }, 400);
     const fields: Record<string, unknown> = { updated_at: new Date().toISOString() };

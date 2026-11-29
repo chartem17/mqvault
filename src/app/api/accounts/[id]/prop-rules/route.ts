@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { resolveUser } from "@/lib/auth/current-user";
 import { AccountSetupError } from "@/lib/accounts/account-setup";
 import { PROP_RULE_SELECT, RuleRevisionConflict, preparePropRuleUpdate, ruleRecordFromColumns } from "@/lib/accounts/prop-rule-record";
@@ -34,6 +35,8 @@ export async function PATCH(request: Request, context: Context) {
   try {
     const owner = await resolveUser(request);
     if (owner instanceof Response) return owner;
+    const billing = await writeGuard(owner);
+    if (billing) return billing;
     const { id } = await context.params;
     if (!UUID.test(id)) return json({ error: "Invalid account id" }, 400);
     const text = await request.text();

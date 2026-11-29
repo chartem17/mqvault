@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { accountLimitGuard, writeGuard } from "@/lib/billing/server";
 import { recordAudit } from "@/lib/auth/audit";
 import { resolveUser } from "@/lib/auth/current-user";
 import { permanentlyDeleteOwnedEntity } from "@/lib/supabase/permanent-delete";
@@ -47,6 +48,11 @@ export async function POST(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    // Plan limit on trading accounts (ADR 0025): counted on the server, never trusted from the client.
+    const { count, error: countError } = await context.db.from("accounts").select("id", { count: "exact", head: true }).eq("user_id", context.ownerId).eq("is_active", true);
+    if (countError) throw new Error(countError.code);
+    const limited = await accountLimitGuard(context, count ?? 0);
+    if (limited) return limited;
     const body = await readBody(request);
     const payload = buildAccountPayload(body);
     if (payload.parent_account_id) {
@@ -63,6 +69,8 @@ export async function PATCH(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (typeof body.id !== "string" || !UUID.test(body.id)) throw new AccountSetupError("Invalid account id");
     const { data: current, error: readError } = await context.db.from("accounts").select(FIELDS).eq("id", body.id).eq("user_id", context.ownerId).maybeSingle();

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { resolveUser } from "@/lib/auth/current-user";
 import { linkProblem, MAX_IDEA_TRADES, type IdeaTrade } from "@/lib/journal/trade-idea";
 
@@ -23,6 +24,8 @@ const ideaOf = (row: Row): string | null => { const idea = metaOf(row).idea as {
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   const body = await readBody(request);
   const ids = Array.isArray(body?.trade_ids) ? [...new Set(body.trade_ids)] : [];
