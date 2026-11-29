@@ -65,3 +65,16 @@ test("daily limit is a % of the balance at the start of the day, and the day fol
   assert.equal(propProgress(rules, late, "Etc/GMT-3", new Date("2026-11-03T21:45:00Z")).daily.today.net, -100, "now is Nov 4 there too");
   assert.equal(propProgress(rules, late, "Etc/GMT-3", new Date("2026-11-03T20:30:00Z")).daily.today.net, 0, "at 23:30 server time the trade is not closed yet");
 });
+
+test("the FX/NewYork+7 broker clock works: its day starts at 17:00 New York", () => {
+  // 21:30 UTC on 4 Nov = 16:30 NY (day of 4 Nov on the broker clock); 22:30 UTC = 17:30 NY → already 5 Nov there.
+  const trades = [
+    tr("2026-11-04T20:00:00Z", "2026-11-04T21:30:00Z", -100),
+    tr("2026-11-04T22:10:00Z", "2026-11-04T22:30:00Z", -120),
+  ];
+  const p = propProgress(rules, trades, "FX/NewYork+7", new Date("2026-11-04T23:00:00Z"));
+  assert.equal(p.daily.today.day, "2026-11-05");
+  assert.equal(p.daily.today.net, -120);
+  assert.equal(p.daily.today.startBalance, 4900);
+  assert.equal(p.tradingDays.done, 2);
+});

@@ -5,7 +5,7 @@ import type { JournalTrade } from "@/hooks/use-trades";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { propProgress, type PropRules } from "@/lib/accounts/prop-progress";
 import { fmt } from "@/lib/journal/utils-trade";
-import { shortZoneName } from "@/lib/time/timezone";
+import { intlInstant, shortZoneName } from "@/lib/time/timezone";
 
 const GREEN = "var(--color-green)";
 const RED = "var(--color-red)";
@@ -30,7 +30,8 @@ export function PropProgressPanel({ rules, trades, currency, zone }: { rules: Pr
   const p = useMemo(() => propProgress(rules, trades, timezone), [rules, trades, timezone]);
   const money = (value: number) => `${fmt.money(value, 2)} ${currency}`;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${fmt.money(value, 2)} ${currency}`;
-  const date = (iso: string | null) => iso ? new Date(iso).toLocaleDateString(intl, { timeZone: timezone, day: "numeric", month: "short", year: "numeric" }) : "—";
+  // Intl cannot name a broker clock like FX/NewYork+7: intlInstant shifts the instant and formats it as UTC.
+  const date = (iso: string | null) => { if (!iso) return "—"; const at = intlInstant(new Date(iso), timezone); return at.date.toLocaleDateString(intl, { timeZone: at.timeZone, day: "numeric", month: "short", year: "numeric" }); };
 
   if (p.missingPnl > 0) return <p className="text-xs text-gold">{tn(p.missingPnl, "{count} closed trade has no P&L; progress is unavailable.", "{count} closed trades have no P&L; progress is unavailable.")}</p>;
   if (p.balance === null) return <p className="text-xs text-muted-foreground">{t("Set the starting balance to see progress against the rules.")}</p>;
