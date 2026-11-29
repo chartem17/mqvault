@@ -10,6 +10,8 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { FOUNDING_PRICE, PLANS } from "@/lib/billing/plans";
 import { msg } from "@/lib/i18n/core";
 import { EntryGate } from "./entry-gate";
+import { TradeChart } from "./trade-chart";
+import { SCENES, sceneR } from "@/lib/landing/trade-scenes";
 import "./landing.css";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
@@ -126,9 +128,9 @@ function TradeTape() {
 
 /* ---------- Journal: a trade opens into its review ---------- */
 const TRADES = [
-  { id: "a", symbol: "XAUUSD", side: msg("Short"), r: 2.6, setup: msg("Liquidity sweep"), emotion: msg("Calm"), mistake: "", note: msg("Waited for the M5 break, entered on the FVG retest.") },
-  { id: "b", symbol: "EURUSD", side: msg("Long"), r: -1, setup: msg("Pullback"), emotion: msg("Impatient"), mistake: msg("Entered before the break"), note: msg("The setup was not finished. Third trade of the day.") },
-  { id: "c", symbol: "GER40", side: msg("Long"), r: 0.04, setup: msg("Breakout"), emotion: msg("Neutral"), mistake: "", note: msg("Moved to break-even at 1.2R, the price came back.") },
+  { id: "a", symbol: "XAUUSD", side: msg("Short"), setup: msg("Liquidity sweep"), emotion: msg("Calm"), mistake: "", note: msg("Waited for the M5 break, entered on the FVG retest.") },
+  { id: "b", symbol: "EURUSD", side: msg("Long"), setup: msg("Pullback"), emotion: msg("Impatient"), mistake: msg("Entered before the break"), note: msg("The setup was not finished. Third trade of the day — and the move came right after the stop.") },
+  { id: "c", symbol: "GER40", side: msg("Long"), setup: msg("Breakout"), emotion: msg("Neutral"), mistake: "", note: msg("Moved to break-even at 1.27R, the price came back — then ran to the target without me.") },
 ];
 function JournalDemo() {
   const { t } = useI18n();
@@ -136,19 +138,18 @@ function JournalDemo() {
   return <div className="overflow-hidden rounded-[28px] border border-border bg-card/80">
     {TRADES.map(trade => {
       const expanded = open === trade.id;
-      const tone = trade.r >= 0.1 ? "text-green" : trade.r <= -0.1 ? "text-red" : "text-muted-foreground";
+      const r = sceneR(SCENES[trade.id]);
+      const tone = r >= 0.1 ? "text-green" : r <= -0.1 ? "text-red" : "text-muted-foreground";
       return <div key={trade.id} className="border-b border-border last:border-b-0">
         <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : trade.id)} className="flex min-h-14 w-full items-center gap-4 px-5 text-left text-sm hover:bg-accent/50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
           <span className="w-20 font-semibold">{trade.symbol}</span>
           <span className="w-14 text-muted-foreground">{t(trade.side)}</span>
           <span className="hidden flex-1 text-muted-foreground sm:block">{t(trade.setup)}</span>
-          <span className={`ml-auto tabular-nums font-semibold ${tone}`}>{trade.r > 0 ? "+" : ""}{trade.r.toFixed(2)}R</span>
+          <span className={`ml-auto tabular-nums font-semibold ${tone}`}>{r > 0 ? "+" : ""}{r.toFixed(2)}R</span>
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
-        {expanded && <div className="grid gap-4 px-5 pb-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="lp-grain h-32 rounded-xl border border-border bg-background/60" aria-hidden="true">
-            <svg viewBox="0 0 200 100" className="h-full w-full"><polyline className="lp-draw" pathLength={1} points="0,70 25,62 45,75 70,40 90,48 110,30 135,52 160,35 200,20" fill="none" stroke="var(--color-primary)" strokeWidth="2" /><line x1="0" x2="200" y1="58" y2="58" stroke="var(--color-red)" strokeDasharray="4 4" strokeWidth="1" /></svg>
-          </div>
+        {expanded && <div className="grid gap-4 px-5 pb-5 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="lp-grain h-48 rounded-xl border border-border bg-background/60 p-1.5"><TradeChart scene={SCENES[trade.id]} /></div>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t("Setup")}</dt><dd className="m-0">{t(trade.setup)}</dd>
             <dt className="text-muted-foreground">{t("Emotion")}</dt><dd className="m-0">{t(trade.emotion)}</dd>

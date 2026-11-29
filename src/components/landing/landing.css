@@ -59,3 +59,8 @@
   .lp-fade-in { animation: none; opacity: 1; }
   .lp-tape-track { animation: none; }
 }
+
+/* Candles of the review chart appear one by one, like the trade playing out. */
+.lp-candle { opacity: 0; transform-box: fill-box; transform-origin: center; animation: lp-candle 260ms ease-out forwards; }
+@keyframes lp-candle { from { opacity: 0; transform: scaleY(0.2); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lp-candle { animation: none; opacity: 1; } }
