@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { normalizePromoCode, normalizeInviteToken, newInviteToken } from "@/lib/billing/codes";
 import { extendPaidUntil } from "@/lib/billing/entitlement";
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
       });
       // A payment moves the friend's referral to "paid": the referrer's reward starts its refund-window wait.
       if (kind === "payment") await db.from("referrals").update({ status: "paid", first_paid_at: new Date().toISOString() }).eq("referred_user_id", user.id).eq("status", "signed_up");
+      after(() => capture("plan_granted", user.id, { plan: String(body.plan), kind, count: days }));
       return json({ ok: true });
     }
     case "promo_create": {

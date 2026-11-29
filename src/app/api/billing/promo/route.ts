@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
 import { resolveUser } from "@/lib/auth/current-user";
 import { normalizePromoCode } from "@/lib/billing/codes";
 import { loadEntitlement } from "@/lib/billing/server";
@@ -28,5 +29,6 @@ export async function POST(request: Request) {
     user_id: context.ownerId, promo_code: promo.code, promo_percent: promo.percent_off, promo_until: promo.valid_until, updated_at: new Date().toISOString(),
   }, { onConflict: "user_id" });
   if (saveError) return json({ error: msg("Could not save the promo code") }, 500);
+  after(() => capture("promo_applied", context.ownerId, { count: promo.percent_off }));
   return json({ promo: { code: promo.code, percent: promo.percent_off, months: promo.duration_months, plans: promo.plans, until: promo.valid_until } });
 }

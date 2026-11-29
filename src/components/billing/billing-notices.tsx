@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { track } from "@/components/analytics/track";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Lock, Sparkles } from "lucide-react";
@@ -41,7 +42,7 @@ export function BillingNotices() {
 
   useEffect(() => {
     watchRefusals();
-    const onRefusal = (event: Event) => { setRefusal((event as CustomEvent<Refusal>).detail); void reload(); };
+    const onRefusal = (event: Event) => { const detail = (event as CustomEvent<Refusal>).detail; setRefusal(detail); track("upgrade_dialog_shown", { reason: detail.code }); void reload(); };
     window.addEventListener(EVENT, onRefusal);
     return () => window.removeEventListener(EVENT, onRefusal);
   }, [reload]);

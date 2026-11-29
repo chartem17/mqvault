@@ -61,7 +61,7 @@ const terms: LegalDocument = {
 };
 
 const privacy: LegalDocument = {
-  slug: "privacy", title: msg("Privacy Policy"), updated: "2026-11-19",
+  slug: "privacy", title: msg("Privacy Policy"), updated: "2026-11-29",
   summary: msg("What personal data Trade Vault collects, why, who processes it and what you can do about it."),
   sections: [
     { heading: msg("Who is responsible"), paragraphs: [
@@ -72,6 +72,8 @@ const privacy: LegalDocument = {
       msg("Journal: trading accounts, trades, notes, tags, links to screenshots, strategies, trade plans, goals and settings that you add yourself or that MT5 Bridge sends from your terminal."),
       msg("Security: sign-in events and security changes, with the IP address stored only as a one-way hash, and the list of computers connected to MT5 Bridge."),
       msg("Technical: error reports when something breaks, with e-mail addresses, tokens, long numbers, cookies and request bodies removed before they leave the site."),
+      msg("Subscription: your plan, trial dates, records of payments (amount, currency and the payment reference), promo codes you used and the friends who signed up with your referral link."),
+      msg("Usage: which pages of the app you open and a few product events (for example, finished the tour or added an account), without your trades, amounts, e-mail or anything you type. Our server sends them under a random-looking code instead of your account, without your IP address and without cookies."),
     ] },
     { heading: msg("Why we use it"), paragraphs: [
       msg("To run the service you asked for (the contract with you): store your journal, show your statistics, keep you signed in."),
@@ -80,6 +82,7 @@ const privacy: LegalDocument = {
     ] },
     { heading: msg("Who processes it for us"), paragraphs: [
       msg("Supabase (database and sign-in), Vercel (hosting) and, when enabled, Sentry (error reports), Cloudflare Turnstile (bot check at sign-up and sign-in) and Google (if you choose to sign in with Google). They process data only to provide their service to us. Screenshots are stored as links: the images stay with the service where you uploaded them."),
+      msg("When enabled, PostHog (EU servers) receives the usage events described above, only from our server, to show us how the app is used."),
       msg("Some of these providers may process data outside your country. Where that happens, we rely on the safeguards they offer, such as standard contractual clauses."),
     ] },
     { heading: msg("Who can see your journal"), paragraphs: [

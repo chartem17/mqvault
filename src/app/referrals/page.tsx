@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { track } from "@/components/analytics/track";
 import Link from "next/link";
 import { ArrowLeft, Copy, Gift, Users } from "lucide-react";
 import { Button, Panel } from "@/components/ui/primitives";
@@ -27,7 +28,7 @@ export default function ReferralsPage() {
   const link = data?.code && typeof window !== "undefined" ? `${window.location.origin}/signup?ref=${data.code}` : "";
   async function copy() {
     if (!link) return;
-    try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* the link stays visible to copy by hand */ }
+    try { await navigator.clipboard.writeText(link); setCopied(true); track("referral_link_copied"); window.setTimeout(() => setCopied(false), 2000); } catch { /* the link stays visible to copy by hand */ }
   }
   const rules = data?.rules;
 

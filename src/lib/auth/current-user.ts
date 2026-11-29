@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { applySignupBonuses } from "@/lib/billing/signup";
+import { capture } from "@/lib/analytics/server";
 import { normalizeReferralCode } from "@/lib/billing/codes";
 import { guardRequest } from "./request-guard";
 import { findOrProvisionUser, signupMode, type AppUser, type AuthIdentity, type UserStore } from "./provision";
@@ -53,6 +54,7 @@ function userStore(db: Db): UserStore {
         const created = toUser(data);
         // Invite-link trial and referral link (ADR 0025); never blocks sign-in.
         await applySignupBonuses(db, created, identity.referralCode ?? null);
+        await capture("signed_up", created.id, { source: identity.referralCode ? "referral" : "direct" });
         return created;
       }
       if (error?.code === "23505") return this.findByAuthId(identity.authUserId);

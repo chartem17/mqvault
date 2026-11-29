@@ -39,6 +39,7 @@ const builds = [
   [["src/lib/journal/trade-outcome.ts", "src/lib/playbook/engine.ts"], ".tmp-trade-outcome-tests", [...dom, "--strict"]],
   [["src/lib/supabase/fetch-all.ts"], ".tmp-fetch-all-tests", ["--strict"]],
   [["src/lib/billing/entitlement.ts", "src/lib/billing/plans.ts", "src/lib/billing/codes.ts", "src/lib/billing/referrals.ts"], ".tmp-billing-tests", [...dom, "--strict"]],
+  [["src/lib/analytics/events.ts"], ".tmp-analytics-tests", [...dom, "--strict"]],
   [["src/lib/onboarding/tour.ts", "src/lib/preferences/user-preferences.ts"], ".tmp-tour-tests", ["--strict"]],
   [["src/lib/accounts/prop-progress.ts", "src/lib/time/timezone.ts"], ".tmp-prop-progress-tests", [...dom, "--strict"]],
   [["src/lib/time/timezone.ts"], ".tmp-timezone-tests", [...dom, "--strict"]],

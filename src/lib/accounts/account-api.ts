@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
 import { accountLimitGuard, writeGuard } from "@/lib/billing/server";
 import { recordAudit } from "@/lib/auth/audit";
 import { resolveUser } from "@/lib/auth/current-user";
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
     }
     const { data, error } = await context.db.from("accounts").insert({ ...payload, user_id: context.ownerId, is_active: true }).select(FIELDS).single();
     if (error) { if (error.code === "23505") return json({ error: "This account already exists" }, 409); throw new Error(error.code); }
+    after(() => capture("account_created", context.ownerId, { kind: String((data as Record<string, unknown>).account_type ?? "") }));
     return json({ data }, 201);
   } catch (error) { return failure(error); }
 }

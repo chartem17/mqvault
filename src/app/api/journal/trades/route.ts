@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
 import { writeGuard } from "@/lib/billing/server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
@@ -276,6 +277,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    after(() => capture("trade_added", context.ownerId));
     return NextResponse.json({ data: mapRow(data) }, { status: 201 });
   } catch (error) {
     console.error("POST /journal/trades unexpected:", error);

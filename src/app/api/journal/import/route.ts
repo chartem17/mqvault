@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
 import { writeGuard } from "@/lib/billing/server";
 import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
@@ -91,5 +92,6 @@ export async function POST(request: Request) {
     if (error) return json({ error: "Import stopped: a batch could not be saved", inserted, duplicates: duplicates.length + shifted.length, invalid }, error.code === "23505" ? 409 : 500);
     inserted += count ?? 0;
   }
+  after(() => capture("trades_imported", context.ownerId, { count: inserted }));
   return json({ inserted, duplicates: duplicates.length + shifted.length, invalid }, 201);
 }

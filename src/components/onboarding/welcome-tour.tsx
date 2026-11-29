@@ -13,6 +13,7 @@ import { dialogSurface, DIALOG_BACKDROP } from "@/components/ui/dialog-styles";
 import { shouldOfferTour, TOUR_STEPS } from "@/lib/onboarding/tour";
 import { tabPath } from "@/lib/navigation/workspace-routes";
 import { endTourRequest, useTourRequested } from "./tour-request";
+import { track } from "@/components/analytics/track";
 
 type Phase = "idle" | "tour" | "ended";
 
@@ -39,15 +40,16 @@ export function WelcomeTour() {
 
   const close = useCallback((status: "skipped" | "done") => {
     endTourRequest(); setPhase("ended"); setIndex(0);
+    track(status === "done" ? "tour_finished" : "tour_skipped", { step: index });
     if (preferences.tour !== status) update({ tour: status });
-  }, [preferences.tour, update]);
+  }, [preferences.tour, update, index]);
   /** Moves to a step and opens its section behind the card (only when the step changes, never fighting the user's own navigation). */
   const goTo = useCallback((target: number) => {
     const section = TOUR_STEPS[target]?.section;
     setIndex(target);
     if (section && window.location.pathname !== tabPath(section)) router.push(tabPath(section), { scroll: false });
   }, [router]);
-  const start = useCallback(() => { setPhase("tour"); goTo(0); }, [goTo]);
+  const start = useCallback(() => { setPhase("tour"); goTo(0); track("tour_started"); }, [goTo]);
   const next = useCallback(() => { if (last) close("done"); else goTo(index + 1); }, [last, close, goTo, index]);
   const back = useCallback(() => { if (index > 0) goTo(index - 1); }, [goTo, index]);
 
