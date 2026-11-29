@@ -1,6 +1,6 @@
 # ADR 0025. Підписки: плани, пробний період, founding, промокоди, інвайти, реферали
 
-**Статус:** прийнято 2026-11-29 (рішення власника) · Доповнює ADR 0017, 0018. Міграція `20261129180000_billing.sql` — **застосовується лише після погодження власника**.
+**Статус:** прийнято 2026-11-29 (рішення власника) · Доповнює ADR 0017, 0018. Міграція `20261129212940_billing.sql` — **застосовується лише після погодження власника**.
 
 ## Контекст
 Перед публічним запуском потрібна платна модель. Постійного Free-плану не буде (власник: «просто журнал і стата — таке собі»). Платіжний провайдер ще не обрано: спершу крипта (NOWPayments) без ФОП, пізніше Paddle. Тому логіка має не залежати від провайдера.
@@ -34,4 +34,4 @@
 - Відкрито: повернення коштів (`refund`) скасовує нагороду реферала; кілька місяців промо для річної оплати.
 
 ## Де в коді
-`src/lib/billing/*` (тести `tests/billing.test.mjs`), `src/app/api/billing/*`, `src/app/api/admin/billing/route.ts`, `src/app/{pricing,referrals,admin}/page.tsx`, `src/components/billing/billing-notices.tsx`, `supabase/migrations/20261129180000_billing.sql`, перевірки ізоляції в `tests/rls-user-isolation.sql`.
+`src/lib/billing/*` (тести `tests/billing.test.mjs`), `src/app/api/billing/*`, `src/app/api/admin/billing/route.ts`, `src/app/{pricing,referrals,admin}/page.tsx`, `src/components/billing/billing-notices.tsx`, `supabase/migrations/20261129212940_billing.sql`, перевірки ізоляції в `tests/rls-user-isolation.sql`.
