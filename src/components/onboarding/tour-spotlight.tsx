@@ -24,7 +24,7 @@ const same = (a: Hole[], b: Hole[]) => a.length === b.length && a.every((hole, i
  * Finds the elements a tour step talks about (`data-tour` anchors), scrolls the first into view and follows them
  * while the page scrolls or the section loads. Returns their boxes; empty while nothing is on screen.
  */
-export function useTourTargets(targets: readonly string[], stepKey: string): Hole[] {
+export function useTourTargets(targets: readonly string[], stepKey: string, align: "center" | "top" = "center"): Hole[] {
   const [holes, setHoles] = useState<Hole[]>([]);
   const ids = targets.join(",");
   useEffect(() => {
@@ -39,7 +39,9 @@ export function useTourTargets(targets: readonly string[], stepKey: string): Hol
         scrolled = true;
         const first = document.querySelector<HTMLElement>(`[data-tour="${list.find(id => document.querySelector(`[data-tour="${id}"]`))}"]`);
         const box = first?.getBoundingClientRect();
-        if (first && box && (box.top < 80 || box.bottom > window.innerHeight - 80)) first.scrollIntoView({ block: "center", behavior: "smooth" });
+        // Phone: the card takes the lower part of the screen, so the target goes to the top, just under the header.
+        if (first && box && align === "top" && (box.top < 72 || box.top > window.innerHeight * 0.3) && first.closest("nav") === null) window.scrollTo({ top: Math.max(0, window.scrollY + box.top - 84), behavior: "smooth" });
+        else if (first && box && align === "center" && (box.top < 80 || box.bottom > window.innerHeight - 80)) first.scrollIntoView({ block: "center", behavior: "smooth" });
       }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -54,7 +56,7 @@ export function useTourTargets(targets: readonly string[], stepKey: string): Hol
       window.removeEventListener("resize", schedule);
       setHoles([]);
     };
-  }, [ids, stepKey]);
+  }, [ids, stepKey, align]);
   return holes;
 }
 

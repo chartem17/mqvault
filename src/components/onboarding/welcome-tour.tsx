@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
 import { useTrades } from "@/hooks/use-trades";
 import { useMediaQuery, PHONE_QUERY } from "@/hooks/use-media-query";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -39,7 +39,9 @@ export function WelcomeTour() {
 
   const step = TOUR_STEPS[index];
   const last = index === TOUR_STEPS.length - 1;
-  const holes = useTourTargets(active ? step.targets : [], `${active}-${step.key}`);
+  const holes = useTourTargets(active ? step.targets : [], `${active}-${step.key}`, phone ? "top" : "center");
+  // Phone: the card can fold to one line so the highlighted part of the page is fully visible.
+  const [folded, setFolded] = useState(false);
 
   const close = useCallback((status: "skipped" | "done") => {
     endTourRequest(); setPhase("ended"); setIndex(0);
@@ -88,23 +90,29 @@ export function WelcomeTour() {
   const progress = Math.round(((index + 1) / TOUR_STEPS.length) * 100);
   // Desktop: the card moves to the left corner when what it points at sits in the bottom-right quarter.
   const left = !phone && typeof window !== "undefined" && holes.some(hole => hole.x + hole.w > window.innerWidth - 460 && hole.y + hole.h > window.innerHeight * 0.35);
+  // Phone: the card sits on the half of the screen away from what it points at (top when the target is low, e.g. the tab bar).
+  const top = phone && typeof window !== "undefined" && holes.length > 0 && holes[0].y + holes[0].h / 2 > window.innerHeight * 0.5;
+  const place = phone ? `inset-x-3 ${top ? "top-3" : "bottom-[4.75rem]"} ${folded ? "" : "max-h-[46dvh]"}` : `bottom-6 w-[420px] ${left ? "left-6 md:left-[17rem]" : "right-6"}`;
   return <>
   <TourSpotlight holes={holes} />
   <section
     role="dialog" aria-modal="false" aria-labelledby="tour-title" aria-describedby="tour-body"
-    className={`fixed z-50 flex max-h-[78dvh] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${phone ? "inset-x-3 bottom-[4.75rem] max-h-[60dvh]" : `bottom-6 w-[420px] ${left ? "left-6 md:left-[17rem]" : "right-6"}`}`}
+    className={`fixed z-50 flex max-h-[78dvh] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${place}`}
   >
     <div className="h-1 bg-secondary"><div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} /></div>
     <div className="flex items-start justify-between gap-3 px-5 pt-4">
       <p className="text-xs text-muted-foreground" aria-live="polite">{t("Step {step} of {total}", { step: String(index + 1), total: String(TOUR_STEPS.length) })}</p>
-      <button type="button" aria-label={t("Skip tour")} onClick={() => close("skipped")} className="-mr-1 rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground"><X className="h-4 w-4" aria-hidden="true" /></button>
+      <span className="-mr-1 flex items-center gap-1">
+        {phone && <button type="button" aria-expanded={!folded} aria-label={folded ? t("Show the tour text") : t("Fold the tour to see the page")} onClick={() => setFolded(value => !value)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground">{folded ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}</button>}
+        <button type="button" aria-label={t("Skip tour")} onClick={() => close("skipped")} className="rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground"><X className="h-4 w-4" aria-hidden="true" /></button>
+      </span>
     </div>
-    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2">
+    {folded ? <h2 id="tour-title" className="px-5 pb-1 text-sm font-semibold text-foreground">{t(step.title)}</h2> : <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-2">
       <h2 id="tour-title" className="mt-1 text-base font-semibold text-foreground">{t(step.title)}</h2>
       <p id="tour-body" className="mt-2 text-sm leading-6 text-muted-foreground">{t(step.body)}</p>
       <TourVisualExample kind={step.visual} />
       {step.points.length > 0 && <ul className="mt-3 space-y-2">{step.points.map(point => <li key={point} className="flex gap-2 text-sm leading-6 text-foreground"><span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span>{t(point)}</span></li>)}</ul>}
-    </div>
+    </div>}
     <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3">
       <Button variant="ghost" size="sm" type="button" onClick={() => close("skipped")}>{t("Skip tour")}</Button>
       <div className="flex gap-2">

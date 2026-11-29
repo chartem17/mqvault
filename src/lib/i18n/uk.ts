@@ -881,6 +881,8 @@ export const uk: Dictionary = {
   "No losing trades yet": "Збиткових угод ще немає",
   "Set a starting balance for %": "Задайте стартовий баланс для %",
   "No drawdown yet": "Просадки ще не було",
+  "Show the tour text": "Показати текст туру",
+  "Fold the tour to see the page": "Згорнути тур, щоб бачити сторінку",
   "Each link is personal: one sign-up by default, then it stops working. Create as many as you need at once and send one to each person.": "Кожне посилання персональне: за замовчуванням одна реєстрація, після неї воно перестає працювати. Створи стільки, скільки треба, за раз і надішли кожній людині своє.",
   "How many links": "Скільки посилань",
   "Sign-ups per link": "Реєстрацій на посилання",
