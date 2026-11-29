@@ -3,7 +3,8 @@ import { msg, translate, type Vars } from "../i18n/core";
 type T = (text: string, vars?: Vars) => string;
 const english: T = (text, vars) => translate(null, text, vars);
 type OverviewAccount = Pick<TradingAccount, "id" | "accountType" | "phase" | "initialBalance" | "targetPercent" | "maxLossPercent" | "dailyLossPercent" | "minTradingDays">;
-type OverviewTrade = { account_id: string; net_pnl?: number | null };
+/** `closed_at` absent = treated as closed (older callers); null = an open trade, which has no result yet and is skipped. */
+type OverviewTrade = { account_id: string; net_pnl?: number | null; closed_at?: string | null };
 function finite(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
 function checked(value: number): number | null { return finite(value) ? value : null; }
 function rate(value: unknown): number | null { return finite(value) && value > 0 && value <= 100 ? value : null; }
@@ -16,8 +17,10 @@ export function accountOverviewLabel(account: Pick<OverviewAccount, "accountType
 }
 export function buildAccountOverview(account: OverviewAccount, trades: readonly OverviewTrade[]) {
   const entries = trades.filter(trade => trade.account_id === account.id);
-  const missingPnlCount = entries.filter(trade => !finite(trade.net_pnl)).length;
-  const sum = entries.reduce((total, trade) => total + (finite(trade.net_pnl) ? trade.net_pnl : 0), 0);
+  // An open position has no realised P&L yet: it must not blank out the progress of every closed trade.
+  const closed = entries.filter(trade => !("closed_at" in trade) || Boolean(trade.closed_at));
+  const missingPnlCount = closed.filter(trade => !finite(trade.net_pnl)).length;
+  const sum = closed.reduce((total, trade) => total + (finite(trade.net_pnl) ? trade.net_pnl : 0), 0);
   const netPnl = missingPnlCount === 0 ? checked(sum) : null;
   const initialBalance = finite(account.initialBalance) && account.initialBalance >= 0 ? account.initialBalance : null;
   const journalBalance = initialBalance !== null && netPnl !== null ? checked(initialBalance + netPnl) : null;

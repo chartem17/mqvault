@@ -11,6 +11,7 @@ import { parsePropRuleSettings, type ConditionState, type PropRuleSettings, type
 import { fmt } from "@/lib/journal/utils-trade";
 import { FORM_SURFACE as CARD } from "@/components/accounts/form-styles";
 import { AccountChainCard } from "@/components/accounts/account-chain-card";
+import { PropProgressPanel } from "@/components/accounts/prop-progress-panel";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { msg } from "@/lib/i18n/core";
 const LABELS = { target: msg("Profit target, %"), maxLoss: msg("Max loss, %"), dailyLoss: msg("Daily loss limit, %"), minTradingDays: msg("Minimum trading days") } as const;
@@ -64,6 +65,9 @@ export function AccountRulesCard({ account, accountId, trades }: { account: Trad
   const settings = saved?.settings ?? settingsFromColumns({ target_percent: account.targetPercent, max_loss_percent: account.maxLossPercent, daily_loss_percent: account.dailyLossPercent, min_trading_days: account.minTradingDays });
   const effective = { ...account, phase: saved ? saved.phase ?? "manual" as const : account.phase, targetPercent: settings.target.state === "configured" ? settings.target.value ?? undefined : undefined };
   const summary = buildAccountOverview(effective, trades);
+  const value = (condition: RuleCondition) => condition.state === "configured" && typeof condition.value === "number" ? condition.value : null;
+  const propRules = { initialBalance: summary.initialBalance, targetPercent: value(settings.target), maxLossPercent: value(settings.maxLoss), dailyLossPercent: value(settings.dailyLoss), minTradingDays: value(settings.minTradingDays) };
+  const accountTrades = trades.filter(trade => trade.account_id === account.id);
   const money = (value: number | null) => value === null ? "—" : `${fmt.money(value, 2)} ${account.currency}`;
   const setSetting = <K extends keyof PropRuleSettings>(key: K, value: PropRuleSettings[K]) => setDraft(current => current ? { ...current, settings: { ...current.settings, [key]: value } } : current);
   const changeOpen = (open: boolean) => {
@@ -81,8 +85,7 @@ export function AccountRulesCard({ account, accountId, trades }: { account: Trad
         {loading && <p className="text-xs text-muted-foreground">{t("Loading rules…")}</p>}
         {CONDITION_KEYS.some(key => settings[key].state === "unknown") && <p className="text-xs text-muted-foreground">{t("Not all rules are set up. That does not mean there are no requirements.")}</p>}
         <div className="grid gap-3 md:grid-cols-2">{CONDITION_KEYS.filter(key => settings[key].state === "configured").map(key => <div key={key} className="rounded-xl border border-border p-3"><p className="text-xs text-muted-foreground">{t(LABELS[key])}</p><p className="mt-1 text-sm text-foreground">{settings[key].value}</p></div>)}</div>
-        {settings.target.state === "configured" && summary.progressPercent !== null && <div><p className="text-xs text-muted-foreground">{t("Journal progress: {progress} · target {target}", { progress: fmt.pct(summary.pnlPercent ?? 0), target: money(summary.targetAmount) })}</p><div role="progressbar" aria-label={t("Journal progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={summary.progressPercent} className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-[var(--color-green)]" style={{ width: `${summary.progressPercent}%` }} /></div></div>}
-        <p className="text-xs text-muted-foreground">{t("Limit usage and the minimum days are not verified. There is no automatic pass or fail status.")}</p>
+        <PropProgressPanel rules={propRules} trades={accountTrades} currency={account.currency} />
         {error && !editing && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         <Button variant="ghost" size="sm" type="button" disabled={loading || saving} onClick={() => void load()} >{t("Reload rules")}</Button>
       </div>}

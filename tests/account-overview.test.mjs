@@ -54,3 +54,12 @@ test("phase and account type are never inferred from manual or MT5", () => {
   assert.equal(accountOverviewLabel({ ...account, phase: "manual" }), "Prop · Not set");
   assert.equal(accountOverviewLabel({ ...account, accountType: undefined }), "Account type not set");
 });
+
+test("an open position does not blank out the progress of closed trades", () => {
+  const account = { id: "a", accountType: "prop", phase: "phase-1", initialBalance: 1000, targetPercent: 10, maxLossPercent: 10, dailyLossPercent: 5, minTradingDays: 0 };
+  const result = buildAccountOverview(account, [
+    { account_id: "a", net_pnl: 50, closed_at: "2026-11-02T10:00:00Z" },
+    { account_id: "a", net_pnl: null, closed_at: null },
+  ]);
+  assert.equal(result.netPnl, 50); assert.equal(result.missingPnlCount, 0); assert.equal(result.progressPercent, 50);
+});
