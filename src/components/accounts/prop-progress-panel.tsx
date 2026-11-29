@@ -36,7 +36,7 @@ export function PropProgressPanel({ rules, trades, currency, zone }: { rules: Pr
   if (p.missingPnl > 0) return <p className="text-xs text-gold">{tn(p.missingPnl, "{count} closed trade has no P&L; progress is unavailable.", "{count} closed trades have no P&L; progress is unavailable.")}</p>;
   if (p.balance === null) return <p className="text-xs text-muted-foreground">{t("Set the starting balance to see progress against the rules.")}</p>;
 
-  return <div className="space-y-3">
+  return <div data-tour="prop-progress" className="space-y-3">
     <div className="grid gap-3 md:grid-cols-2">
       {p.target && <div className="rounded-xl border border-border p-3">
         <p className="text-xs text-muted-foreground">{t("Profit target")}</p>

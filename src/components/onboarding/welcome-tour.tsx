@@ -14,6 +14,8 @@ import { shouldOfferTour, TOUR_STEPS } from "@/lib/onboarding/tour";
 import { tabPath } from "@/lib/navigation/workspace-routes";
 import { endTourRequest, useTourRequested } from "./tour-request";
 import { track } from "@/components/analytics/track";
+import { TourSpotlight, useTourTargets } from "./tour-spotlight";
+import { TourVisualExample } from "./tour-visuals";
 
 type Phase = "idle" | "tour" | "ended";
 
@@ -37,6 +39,7 @@ export function WelcomeTour() {
 
   const step = TOUR_STEPS[index];
   const last = index === TOUR_STEPS.length - 1;
+  const holes = useTourTargets(active ? step.targets : [], `${active}-${step.key}`);
 
   const close = useCallback((status: "skipped" | "done") => {
     endTourRequest(); setPhase("ended"); setIndex(0);
@@ -83,9 +86,13 @@ export function WelcomeTour() {
 
   if (!active) return null;
   const progress = Math.round(((index + 1) / TOUR_STEPS.length) * 100);
-  return <section
+  // Desktop: the card moves to the left corner when what it points at sits in the bottom-right quarter.
+  const left = !phone && typeof window !== "undefined" && holes.some(hole => hole.x + hole.w > window.innerWidth - 460 && hole.y + hole.h > window.innerHeight * 0.35);
+  return <>
+  <TourSpotlight holes={holes} />
+  <section
     role="dialog" aria-modal="false" aria-labelledby="tour-title" aria-describedby="tour-body"
-    className={`fixed z-50 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${phone ? "inset-x-3 bottom-[4.75rem]" : "bottom-6 right-6 w-[420px]"}`}
+    className={`fixed z-50 flex max-h-[78dvh] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${phone ? "inset-x-3 bottom-[4.75rem] max-h-[60dvh]" : `bottom-6 w-[420px] ${left ? "left-6 md:left-[17rem]" : "right-6"}`}`}
   >
     <div className="h-1 bg-secondary"><div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} /></div>
     <div className="flex items-start justify-between gap-3 px-5 pt-4">
@@ -95,6 +102,7 @@ export function WelcomeTour() {
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2">
       <h2 id="tour-title" className="mt-1 text-base font-semibold text-foreground">{t(step.title)}</h2>
       <p id="tour-body" className="mt-2 text-sm leading-6 text-muted-foreground">{t(step.body)}</p>
+      <TourVisualExample kind={step.visual} />
       {step.points.length > 0 && <ul className="mt-3 space-y-2">{step.points.map(point => <li key={point} className="flex gap-2 text-sm leading-6 text-foreground"><span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span>{t(point)}</span></li>)}</ul>}
     </div>
     <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3">
@@ -104,5 +112,6 @@ export function WelcomeTour() {
         <Button variant="primary" size="sm" type="button" autoFocus onClick={next}>{last ? t("Finish") : t("Next")}</Button>
       </div>
     </div>
-  </section>;
+  </section>
+  </>;
 }

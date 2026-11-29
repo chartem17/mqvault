@@ -40,7 +40,7 @@ export function PlaybookStatus({ state, window, config, onNewPlan, compact = fal
     ? `${t(window.window.label)} · ${t("until {time}", { time: window.endsAt ? time(window.endsAt) : "—" })}`
     : t("No trading window now");
 
-  return <section aria-label={t("Trading system now")} className="space-y-4">
+  return <section data-tour="playbook-status" aria-label={t("Trading system now")} className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="m-0 flex items-center gap-2 text-base font-semibold"><Clock className="h-4 w-4 text-primary" aria-hidden="true" />{t("Trading system now")}</h2>
       <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${canEnter ? "border-green/40 bg-green/10 text-green" : "border-red/40 bg-red/10 text-red"}`}>

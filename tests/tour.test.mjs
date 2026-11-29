@@ -26,3 +26,19 @@ test("steps: unique keys, start and end on Home, every step has a title and text
   assert.equal(tour.TOUR_STEPS[0].section, "home"); assert.equal(tour.TOUR_STEPS.at(-1).section, "home");
   for (const step of tour.TOUR_STEPS) { assert.ok(step.title.length > 0); assert.ok(step.body.length > 0); }
 });
+
+test("every highlighted anchor of the tour exists in the components", async () => {
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const files = [];
+  const walk = dir => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else if (path.endsWith(".tsx")) files.push(path); } };
+  walk("src/components");
+  const source = files.map(file => readFileSync(file, "utf8")).join("\n");
+  for (const step of tour.TOUR_STEPS) {
+    for (const id of step.targets) {
+      const literal = source.includes(`data-tour="${id}"`);
+      const widget = id.startsWith("widget-") && source.includes("data-tour={`widget-${");
+      assert.ok(literal || widget, `${step.key}: no element with data-tour="${id}"`);
+    }
+  }
+});

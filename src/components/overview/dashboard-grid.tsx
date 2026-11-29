@@ -35,7 +35,7 @@ export function DashboardGrid({ layout, onChange, editing }: { layout: Dashboard
   const body = mobile
     ? <ol className={`m-0 grid list-none grid-cols-2 p-0 ${editing ? "gap-2" : "gap-3"}`}>{layout.mobile.map((key, index) => { const Widget = WIDGET_COMPONENTS[key], meta = widgetMeta(key); if (!Widget || !meta) return null;
         const half = meta.group === "metrics" && key !== "streaks" && !editing;
-        return <li key={key} className={`relative min-w-0 ${half ? "" : "col-span-2"}`}>{editing && <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2"><span className="truncate text-sm font-medium">{t(meta.title)}</span><span className="flex shrink-0 gap-1">
+        return <li key={key} data-tour={`widget-${key}`} className={`relative min-w-0 ${half ? "" : "col-span-2"}`}>{editing && <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2"><span className="truncate text-sm font-medium">{t(meta.title)}</span><span className="flex shrink-0 gap-1">
           <button type="button" disabled={index === 0} onClick={() => onChange(moveMobile(layout, key, -1))} aria-label={t("{name}: move up", { name: t(meta.title) })} className="inline-flex size-9 items-center justify-center rounded-lg border border-border disabled:opacity-40"><ArrowUp className="size-4" aria-hidden /></button>
           <button type="button" disabled={index === layout.mobile.length - 1} onClick={() => onChange(moveMobile(layout, key, 1))} aria-label={t("{name}: move down", { name: t(meta.title) })} className="inline-flex size-9 items-center justify-center rounded-lg border border-border disabled:opacity-40"><ArrowDown className="size-4" aria-hidden /></button>
           <button type="button" onClick={() => onChange(removeWidget(layout, key))} aria-label={t("Remove {name}", { name: t(meta.title) })} className="inline-flex size-9 items-center justify-center rounded-lg border border-border"><X className="size-4" aria-hidden /></button></span></div>}
@@ -52,7 +52,7 @@ export function DashboardGrid({ layout, onChange, editing }: { layout: Dashboard
           onLayoutChange={next => { if (editing) commit(applyGridPositions(layout, next)); }}
           onDrop={(_next, item) => { const key = dragKey; setDragKey(null); if (key && item) onChange(addWidget(layout, key, { x: item.x, y: item.y })); }}>
           {layout.items.map(item => { const Widget = WIDGET_COMPONENTS[item.key], meta = widgetMeta(item.key); if (!Widget || !meta) return <div key={item.key} />;
-            return <div key={item.key} className={`min-h-0 min-w-0 ${editing ? "widget-drag-handle cursor-grab rounded-2xl ring-2 ring-primary/40 active:cursor-grabbing" : ""}`}>
+            return <div key={item.key} data-tour={`widget-${item.key}`} className={`min-h-0 min-w-0 ${editing ? "widget-drag-handle cursor-grab rounded-2xl ring-2 ring-primary/40 active:cursor-grabbing" : ""}`}>
               <div className={`h-full ${editing ? "pointer-events-none select-none" : ""}`}><Widget /></div>
               {editing && <RemoveButton title={meta.title} onClick={() => onChange(removeWidget(layout, item.key))} />}</div>; })}
         </ReactGridLayout>}
