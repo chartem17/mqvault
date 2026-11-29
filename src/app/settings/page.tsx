@@ -1,5 +1,6 @@
 "use client";
 
+import { requestTour } from "@/components/onboarding/tour-request";
 import { Segmented } from "@/components/ui/segmented";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -203,6 +204,10 @@ export default function SettingsPage() {
           <div><label htmlFor="settings-risk" className={labelCls}>{t("Default risk per trade, %")}</label><p className={hintCls}>{t("Prefilled when you add a trade by hand.")}</p></div>
           <Input id="settings-risk" inputMode="decimal" className="sm:w-56" placeholder="1" defaultValue={preferences.defaultRiskPercent ?? ""} key={preferences.defaultRiskPercent ?? "none"}
             onBlur={event => { const value = event.target.value.trim().replace(",", "."); update({ defaultRiskPercent: value === "" ? null : Number(value) }); }} />
+        </div>
+        <div className={row}>
+          <div><div className={labelCls}>{t("Welcome tour")}</div><p className={hintCls}>{t("A short walk through the sections and how the metrics are counted.")}</p></div>
+          <Link href="/home" onClick={requestTour} className="inline-flex min-h-9 items-center justify-center rounded-xl border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-accent">{t("Take the tour")}</Link>
         </div>
         {preferences.onboardingDismissed && <div className={row}>
           <div><div className={labelCls}>{t("Getting started")}</div><p className={hintCls}>{t("The first-steps card on Home is hidden.")}</p></div>

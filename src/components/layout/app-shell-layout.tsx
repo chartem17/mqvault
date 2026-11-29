@@ -8,6 +8,7 @@ import AccountSwitcher from "@/components/accounts/account-switcher";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Shortcuts } from "@/components/layout/shortcuts";
+import { WelcomeTour } from "@/components/onboarding/welcome-tour";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -69,6 +70,7 @@ export default function AppShellLayout({ children, activeTab, pageKey }: { child
         </main>
       </div>
       <Shortcuts />
+      <WelcomeTour />
       <CommandPalette open={search} onClose={() => setSearch(false)} />
       <nav aria-label={t("Main navigation")} style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {TABS.map((tab) => {
