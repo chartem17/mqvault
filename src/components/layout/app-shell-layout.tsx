@@ -9,6 +9,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Shortcuts } from "@/components/layout/shortcuts";
 import { WelcomeTour } from "@/components/onboarding/welcome-tour";
+import { BillingNotices } from "@/components/billing/billing-notices";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -65,6 +66,7 @@ export default function AppShellLayout({ children, activeTab, pageKey }: { child
               <div className="flex items-center gap-2 md:hidden"><LanguageToggle /><UserMenu /></div>
             </div>
           </div>
+          <BillingNotices />
           <div key={pageKey} className="page-enter px-3 py-4 sm:px-6 sm:py-5 xl:px-8 xl:py-6">{children}</div>
           <SiteFooter className="mt-6" />
         </main>

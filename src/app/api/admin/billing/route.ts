@@ -60,6 +60,8 @@ export async function GET(request: Request) {
 
 type Body = Record<string, unknown>;
 const int = (value: unknown, min: number, max: number) => { const n = Number(value); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
+/** Optional whole number: empty → null (no limit), invalid → undefined (reject). */
+const optInt = (value: unknown, min: number, max: number) => value === undefined || value === null || value === "" ? null : int(value, min, max) ?? undefined;
 const isoOrNull = (value: unknown) => { if (value === null || value === undefined || value === "") return null; const ms = Date.parse(String(value)); return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined; };
 
 /** POST { action, … } → one admin change. Every change is server-side with the service key; nothing is trusted from the page but the owner's session. */
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
     case "promo_create": {
       const code = normalizePromoCode(body.code);
       const percent = int(body.percent, 1, 100), months = int(body.months ?? 1, 1, 24);
-      const validUntil = isoOrNull(body.validUntil), maxRedemptions = body.maxRedemptions === undefined || body.maxRedemptions === "" ? null : int(body.maxRedemptions, 1, 1_000_000);
+      const validUntil = isoOrNull(body.validUntil), maxRedemptions = optInt(body.maxRedemptions, 1, 1_000_000);
       const plans = Array.isArray(body.plans) && body.plans.length && body.plans.every(isPlanId) ? body.plans : ["core", "pro"];
       if (!code || percent === null || months === null || validUntil === undefined || maxRedemptions === undefined) return json({ error: "Check the code, % and dates" }, 400);
       const { error } = await db.from("promo_codes").insert({ code, percent_off: percent, duration_months: months, valid_until: validUntil, max_redemptions: maxRedemptions, plans, note: typeof body.note === "string" ? body.note.slice(0, 300) : null });
@@ -129,8 +131,8 @@ export async function POST(request: Request) {
     }
     case "invite_create": {
       const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
-      const maxUses = body.maxUses === undefined || body.maxUses === "" ? null : int(body.maxUses, 1, 100000);
-      const trialDays = body.trialDays === undefined || body.trialDays === "" ? null : int(body.trialDays, 1, 365);
+      const maxUses = optInt(body.maxUses, 1, 100000);
+      const trialDays = optInt(body.trialDays, 1, 365);
       const expiresAt = isoOrNull(body.expiresAt);
       if (!label || maxUses === undefined || trialDays === undefined || expiresAt === undefined) return json({ error: "Check the label, uses and dates" }, 400);
       const token = newInviteToken();

@@ -3,10 +3,23 @@
 import { Hint } from "@/components/ui/hint";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { KeyRound, LogOut, Settings, UserRound } from "lucide-react";
+import { Gift, KeyRound, LogOut, Settings, Shield, Sparkles, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useBilling } from "@/hooks/use-billing";
+
+/** Plan line under the e-mail; mounted only while the menu is open, so it reads billing on demand. */
+function PlanBadge() {
+  const { t } = useI18n();
+  const { info } = useBilling();
+  const e = info?.available && info.enforced ? info.entitlement : null;
+  if (!e || e.state === "owner") return null;
+  const text = e.state === "trial" ? t("Pro trial · {days} d. left", { days: String(e.daysLeft ?? 0) })
+    : e.state === "active" ? `${e.plan === "pro" ? "Pro" : "Core"}${e.founding ? " · Founding" : ""}`
+    : t("Read-only");
+  return <Link href="/pricing" className={`mt-1.5 inline-flex rounded-full border px-2 py-0.5 text-xs ${e.readOnly ? "border-destructive/40 text-destructive" : "border-border text-muted-foreground"}`}>{text}</Link>;
+}
 
 const itemClass = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -44,9 +57,13 @@ export function UserMenu() {
           <div className="border-b border-border px-3 pb-2.5 pt-2">
             <div className="text-xs text-muted-foreground">{t("Signed in as")}</div>
             <div className="truncate text-sm font-medium" title={user?.email ?? undefined}>{user?.email ?? "…"}</div>
+            <PlanBadge />
           </div>
           <Link role="menuitem" href="/profile" className={`${itemClass} mt-1.5`} onClick={() => setOpen(false)}><UserRound aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Profile")}</Link>
           <Link role="menuitem" href="/settings" className={itemClass} onClick={() => setOpen(false)}><Settings aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Settings")}</Link>
+          <Link role="menuitem" href="/pricing" className={itemClass} onClick={() => setOpen(false)}><Sparkles aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Plans")}</Link>
+          <Link role="menuitem" href="/referrals" className={itemClass} onClick={() => setOpen(false)}><Gift aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Invite friends")}</Link>
+          {user?.isOwner && <Link role="menuitem" href="/admin" className={itemClass} onClick={() => setOpen(false)}><Shield aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Admin")}</Link>}
           <Link role="menuitem" href="/reset-password" className={itemClass} onClick={() => setOpen(false)}><KeyRound aria-hidden="true" className="h-4 w-4 shrink-0" />{t("Change password")}</Link>
           <button role="menuitem" type="button" className={itemClass} disabled={leaving} onClick={signOut}><LogOut aria-hidden="true" className="h-4 w-4 shrink-0" />{leaving ? t("Signing out…") : t("Sign out")}</button>
         </div>
