@@ -66,6 +66,7 @@ CREATE FUNCTION public.vault_delete_entity(p_owner_id uuid, p_kind text, p_entit
 \ir ../supabase/migrations/20261112204953_private_rls_helpers.sql
 \ir ../supabase/migrations/20261112214306_audit_events.sql
 \ir ../supabase/migrations/20261119220215_trade_plans.sql
+\ir ../supabase/migrations/20261129180000_billing.sql
 
 -- Two users: A (owner, linked) and B (invited, linked).
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-0000000000aa', 'a@example.test'), ('00000000-0000-4000-8000-0000000000bb', 'b@example.test');
@@ -197,6 +198,41 @@ RESET ROLE;
 -- The service role still does the server's work.
 SET ROLE service_role;
 SELECT tst.expect((SELECT count(*) = 2 FROM public.app_users) AND (SELECT count(*) = 1 FROM public.bridge_pairings) IS NOT NULL, 'service role reads everything');
+RESET ROLE;
+
+-- Billing (ADR 0025): nobody grants themselves a plan; each user reads only their own billing rows.
+SET ROLE service_role;
+UPDATE public.billing_settings SET founding_limit = 1;
+SELECT tst.expect((SELECT public.take_founding_place('00000000-0000-4000-8000-00000000000a')), 'the first founding place is taken');
+SELECT tst.expect((SELECT NOT public.take_founding_place('00000000-0000-4000-8000-00000000000b')), 'no founding place beyond the limit');
+INSERT INTO public.billing_events (user_id, kind, plan, days) VALUES ('00000000-0000-4000-8000-00000000000a', 'manual', 'pro', 30);
+INSERT INTO public.referral_codes (user_id, code) VALUES ('00000000-0000-4000-8000-00000000000a', 'AAAAAA11');
+INSERT INTO public.referrals (referred_user_id, referrer_user_id) VALUES ('00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000a');
+INSERT INTO public.promo_codes (code, percent_off, max_redemptions) VALUES ('LAUNCH20', 20, 1);
+INSERT INTO public.invite_links (token, label, max_uses) VALUES ('early-access-0001', 'early', 1);
+SELECT tst.expect((SELECT token = 'early-access-0001' FROM public.claim_invite_link('early-access-0001')), 'an invite link is claimed');
+SELECT tst.expect((SELECT token IS NULL FROM public.claim_invite_link('early-access-0001')), 'a used-up invite link cannot be claimed again');
+SELECT tst.expect((SELECT code = 'LAUNCH20' FROM public.redeem_promo_code('LAUNCH20', '00000000-0000-4000-8000-00000000000a')), 'a promo code is redeemed');
+SELECT tst.expect((SELECT code IS NULL FROM public.redeem_promo_code('LAUNCH20', '00000000-0000-4000-8000-00000000000b')), 'no redemption beyond max_redemptions');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000bb"}', false);
+SELECT tst.expect((SELECT count(*) = 0 FROM public.subscriptions) AND (SELECT count(*) = 0 FROM public.billing_events) AND (SELECT count(*) = 0 FROM public.referral_codes) AND (SELECT count(*) = 0 FROM public.referrals) AND (SELECT count(*) = 0 FROM public.promo_redemptions), 'B sees none of A''s billing rows');
+SELECT tst.denied($$INSERT INTO public.subscriptions (user_id, plan, paid_until) VALUES ('00000000-0000-4000-8000-00000000000b', 'pro', now() + interval '10 years')$$, 'B cannot grant themselves a plan');
+SELECT tst.denied($$INSERT INTO public.billing_events (user_id, kind, plan, days) VALUES ('00000000-0000-4000-8000-00000000000b', 'manual', 'pro', 3650)$$, 'B cannot write the billing ledger');
+SELECT tst.denied($$INSERT INTO public.referrals (referred_user_id, referrer_user_id) VALUES ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b')$$, 'B cannot invent referrals');
+SELECT tst.denied('SELECT * FROM public.promo_codes', 'B cannot list promo codes');
+SELECT tst.denied('SELECT * FROM public.invite_links', 'B cannot list invite links');
+SELECT tst.denied('SELECT * FROM public.billing_settings', 'B cannot read billing settings');
+SELECT tst.denied($$SELECT public.take_founding_place('00000000-0000-4000-8000-00000000000b')$$, 'B cannot take a founding place directly');
+SELECT tst.denied($$SELECT public.redeem_promo_code('LAUNCH20', '00000000-0000-4000-8000-00000000000b')$$, 'B cannot redeem through the database directly');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000aa"}', false);
+SELECT tst.expect((SELECT founding FROM public.subscriptions) AND (SELECT count(*) = 1 FROM public.billing_events) AND (SELECT count(*) = 1 FROM public.referrals), 'A reads own subscription, ledger and referrals');
+SELECT tst.denied($$UPDATE public.subscriptions SET paid_until = now() + interval '10 years'$$, 'A cannot extend own plan');
 RESET ROLE;
 
 SELECT tst.expect(NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND NOT c.relrowsecurity), 'every public table has RLS');
