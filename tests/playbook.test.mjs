@@ -157,3 +157,17 @@ test("R:R at entry uses the initial stop: a stop moved to break-even neither hid
   assert.ok(assessed.get(movedToBe.id).violations.some(v => v.code === "low_rr"), "1.5R at entry is flagged though the last stop is at entry");
   assert.ok(!assessed.get(tightened.id).violations.some(v => v.code === "low_rr"));
 });
+
+test("stops of the day are counted by closing day: yesterday's trade stopped out today counts", () => {
+  const overnight = trade({ opened_at: kyiv("2026-11-15", "20:00"), closed_at: kyiv("2026-11-16", "08:30"), result_r: -1 });
+  const morning = trade({ opened_at: kyiv("2026-11-16", "08:40"), closed_at: kyiv("2026-11-16", "09:10"), result_r: -1 });
+  const now = Date.parse(kyiv("2026-11-16", "09:30"));
+  const status = dayStatus([overnight, morning], 0, now, cfg);
+  assert.equal(status.losses, 2); assert.equal(status.blockedBy, "losses");
+  assert.equal(status.entries, 1, "entries still count trades opened today");
+  const third = trade({ opened_at: kyiv("2026-11-16", "09:40"), closed_at: kyiv("2026-11-16", "10:00") });
+  const trades = [overnight, morning, third];
+  const assessed = assessTrades(trades, [], matchPlans([], trades, cfg), cfg);
+  assert.ok(assessed.get(third.id).violations.some(v => v.code === "loss_limit"), "the entry after two stops today breaks the loss limit");
+  assert.ok(!assessed.get(morning.id).violations.some(v => v.code === "loss_limit"), "one stop before it is still within the limit");
+});

@@ -90,11 +90,12 @@ export function HomeTab() {
   const rs = visibleTrades.filter(trade => typeof trade.result_r === "number").map(trade => trade.result_r as number);
   const avgR = rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null;
   const winRate = outcomeCounts(visibleTrades, breakevenR).winRate;
-  // Daily loss room counts trades CLOSED today, as a firm does (ADR 0024), not trades opened today.
+  // Daily loss room: trades CLOSED today on the broker clock, limit from the balance at the start of the day (ADR 0024).
   const propDaily = useMemo(() => {
     if (activeAccount?.accountType !== "prop") return null;
     const own = visibleTrades.filter(trade => trade.account_id === activeAccount.id);
-    return propProgress({ initialBalance: activeAccount.initialBalance ?? null, targetPercent: null, maxLossPercent: null, dailyLossPercent: activeAccount.dailyLossPercent ?? null, minTradingDays: null }, own, timezone, now).daily;
+    // The firm's day follows the broker clock of the account.
+    return propProgress({ initialBalance: activeAccount.initialBalance ?? null, targetPercent: null, maxLossPercent: null, dailyLossPercent: activeAccount.dailyLossPercent ?? null, minTradingDays: null }, own, activeAccount.brokerTimezone || timezone, now).daily;
   }, [activeAccount, visibleTrades, timezone, now]);
   const room = propDaily ? { limit: propDaily.limit, room: propDaily.today.room } : null;
   const scope = activeAccountId === "all" ? t("All selected accounts") : activeAccount?.name ?? t("Account");

@@ -25,7 +25,7 @@ test("target, static max loss and drawdown follow closed trades in closing order
   assert.deepEqual(p.tradingDays, { done: 3, required: 3, remaining: 0 });
 });
 
-test("daily loss is charged to the day a trade CLOSED, in the user's zone", () => {
+test("daily loss is charged to the day a trade CLOSED, in the account zone", () => {
   const trades = [
     tr("2026-11-02T20:00:00Z", "2026-11-03T08:00:00Z", -200), // opened Mon, closed Tue
     tr("2026-11-03T09:00:00Z", "2026-11-03T10:00:00Z", -60),
@@ -33,7 +33,7 @@ test("daily loss is charged to the day a trade CLOSED, in the user's zone", () =
   const p = propProgress(rules, trades, TZ, new Date("2026-11-03T15:00:00Z"));
   assert.equal(p.daily.today.net, -260); assert.equal(p.daily.today.room, 0, "limit 250 is used up");
   assert.deepEqual(p.daily.breachedDays, ["2026-11-03"]);
-  assert.deepEqual(p.daily.worstDay, { day: "2026-11-03", net: -260 });
+  assert.deepEqual(p.daily.worstDay, { day: "2026-11-03", net: -260, limit: 250 });
   assert.equal(p.tradingDays.done, 2, "trading days still count by opening day");
 });
 
@@ -49,4 +49,19 @@ test("a closed trade without net hides every money figure; no balance → no lim
   assert.equal(incomplete.missingPnl, 1); assert.equal(incomplete.balance, null); assert.equal(incomplete.maxLoss, null);
   const noBalance = propProgress({ ...rules, initialBalance: null }, [tr("2026-11-02T08:00:00Z", "2026-11-02T09:00:00Z", 10)], TZ);
   assert.equal(noBalance.closedNet, 10); assert.equal(noBalance.target, null); assert.equal(noBalance.drawdown, null);
+});
+
+test("daily limit is a % of the balance at the start of the day, and the day follows the broker clock", () => {
+  const trades = [
+    tr("2026-11-02T08:00:00Z", "2026-11-02T09:00:00Z", 1000),   // day 1: 5000 → 6000
+    tr("2026-11-03T08:00:00Z", "2026-11-03T09:00:00Z", -280),   // day 2 starts at 6000 → limit 300, not 250
+  ];
+  const p = propProgress(rules, trades, TZ, new Date("2026-11-03T12:00:00Z"));
+  assert.deepEqual(p.daily.today, { day: "2026-11-03", startBalance: 6000, net: -280, room: 20 });
+  assert.equal(p.daily.limit, 300); assert.deepEqual(p.daily.breachedDays, [], "−280 is within 300");
+  // 21:30 UTC is still Nov 3 in Kyiv (23:30) but already Nov 4 on a UTC+3 broker server.
+  const late = [tr("2026-11-03T20:00:00Z", "2026-11-03T21:30:00Z", -100)];
+  assert.equal(propProgress(rules, late, "Europe/Kyiv", new Date("2026-11-03T21:45:00Z")).daily.today.net, -100);
+  assert.equal(propProgress(rules, late, "Etc/GMT-3", new Date("2026-11-03T21:45:00Z")).daily.today.net, -100, "now is Nov 4 there too");
+  assert.equal(propProgress(rules, late, "Etc/GMT-3", new Date("2026-11-03T20:30:00Z")).daily.today.net, 0, "at 23:30 server time the trade is not closed yet");
 });

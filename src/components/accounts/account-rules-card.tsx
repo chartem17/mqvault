@@ -12,6 +12,9 @@ import { fmt } from "@/lib/journal/utils-trade";
 import { FORM_SURFACE as CARD } from "@/components/accounts/form-styles";
 import { AccountChainCard } from "@/components/accounts/account-chain-card";
 import { PropProgressPanel } from "@/components/accounts/prop-progress-panel";
+import { TimezoneSelect } from "@/components/settings/timezone-select";
+import { useTimezone } from "@/components/providers/timezone-provider";
+import { shortZoneName } from "@/lib/time/timezone";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { msg } from "@/lib/i18n/core";
 const LABELS = { target: msg("Profit target, %"), maxLoss: msg("Max loss, %"), dailyLoss: msg("Daily loss limit, %"), minTradingDays: msg("Minimum trading days") } as const;
@@ -26,8 +29,37 @@ function ConditionField({ label, value, days, onChange }: { label: string; value
   const { t } = useI18n();
   return <fieldset className="space-y-2"><legend className="mb-2 text-xs text-muted-foreground">{label}</legend><Select aria-label={t("{label}: applies", { label })}  value={value.state} onChange={event => onChange({ ...value, state: event.target.value as ConditionState })}><option value="unknown">{t("Not set up yet")}</option><option value="not_applicable">{t("No such requirement")}</option><option value="configured">{t("This requirement applies")}</option></Select>{value.state === "configured" && <Input aria-label={t("{label}: value", { label })}  type="number" min={0} max={days ? 2147483647 : 100} step={days ? 1 : "any"} value={value.value ?? ""} onChange={event => onChange({ ...value, value: event.target.value === "" ? null : Number(event.target.value) })} />}</fieldset>;
 }
+/**
+ * The account's broker (server) time zone: manual trade times, CSV import, the prop day and trading days follow it.
+ * Changing it does not move trades already saved (they are stored in UTC); it applies to new entries and to day counts.
+ */
+function BrokerZoneField({ account }: { account: TradingAccount }) {
+  const { upsertAccount } = useTrades();
+  const { t } = useI18n();
+  const { timezone: userZone } = useTimezone();
+  const current = account.brokerTimezone || userZone;
+  const [editing, setEditing] = useState(false);
+  const [zone, setZone] = useState(current);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setSaving(true); setError(null);
+    try { await upsertAccount({ ...account, brokerTimezone: zone }); setEditing(false); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : msg("Could not save the time zone")); }
+    finally { setSaving(false); }
+  }
+  if (!editing) return <p className="mt-2 text-xs text-muted-foreground">{t("Broker time zone: {zone}", { zone: `${shortZoneName(current)}${account.brokerTimezone ? "" : ` (${t("not set, your zone is used")})`}` })} <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => { setZone(current); setEditing(true); }}>{t("Change")}</button></p>;
+  return <div className="mt-2 space-y-2 rounded-xl border border-border p-3">
+    <label className="block space-y-1 text-xs text-muted-foreground"><span>{t("Broker / terminal time zone")}</span><TimezoneSelect broker aria-label={t("Broker time zone")} value={zone} onChange={setZone} /></label>
+    <p className="text-xs text-muted-foreground">{t("The time shown in your terminal. The prop day, trading days, CSV import and manual entry follow it. Trades already saved keep their time.")}</p>
+    {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+    <div className="flex gap-2"><Button size="sm" type="button" disabled={saving} onClick={() => void save()}>{saving ? t("Saving…") : t("Save")}</Button><Button size="sm" variant="secondary" type="button" disabled={saving} onClick={() => setEditing(false)}>{t("Cancel")}</Button></div>
+  </div>;
+}
+
 export function AccountRulesCard({ account, accountId, trades }: { account: TradingAccount | null; accountId: string; trades: JournalTrade[] }) {
   const { refreshTrades } = useTrades();
+  const { timezone: userZone } = useTimezone();
   const { t } = useI18n();
   const [saved, setSaved] = useState<PropRuleRecord | null>(null);
   const [draft, setDraft] = useState<PropRuleRecord | null>(null);
@@ -68,6 +100,7 @@ export function AccountRulesCard({ account, accountId, trades }: { account: Trad
   const value = (condition: RuleCondition) => condition.state === "configured" && typeof condition.value === "number" ? condition.value : null;
   const propRules = { initialBalance: summary.initialBalance, targetPercent: value(settings.target), maxLossPercent: value(settings.maxLoss), dailyLossPercent: value(settings.dailyLoss), minTradingDays: value(settings.minTradingDays) };
   const accountTrades = trades.filter(trade => trade.account_id === account.id);
+  const brokerZone = account.brokerTimezone || userZone;
   const money = (value: number | null) => value === null ? "—" : `${fmt.money(value, 2)} ${account.currency}`;
   const setSetting = <K extends keyof PropRuleSettings>(key: K, value: PropRuleSettings[K]) => setDraft(current => current ? { ...current, settings: { ...current.settings, [key]: value } } : current);
   const changeOpen = (open: boolean) => {
@@ -79,13 +112,14 @@ export function AccountRulesCard({ account, accountId, trades }: { account: Trad
     <section className="min-w-0 lg:pr-6">
       <div className="flex flex-wrap justify-between gap-4"><div><h3 className="font-semibold text-foreground">{account.name}</h3><p className="mt-1 text-xs text-muted-foreground">{accountOverviewLabel(effective, t)} · {account.broker || "—"} · {account.platform.toUpperCase()}</p><p className="mt-1 text-xs text-muted-foreground">{t("Starting balance: {amount}", { amount: money(summary.initialBalance) })}</p></div><div className="text-right"><p className="text-xs text-muted-foreground">{t("Journal estimate")}</p><p className="mt-1 text-lg font-semibold text-foreground">{money(summary.journalBalance)}</p><p className="mt-1 text-xs text-muted-foreground">Net P&L: {money(summary.netPnl)}</p></div></div>
       <p className="mt-3 text-xs text-muted-foreground">{t("Starting balance + journal net P&L. Not the broker balance or live equity.")}</p>
+      <BrokerZoneField account={account} />
       {summary.netPnl === null && <p className="mt-2 text-xs text-gold">{t("P&L is incomplete; progress is unavailable.")}</p>}
       {isProp && <div className="mt-4 space-y-3 border-t border-border pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-foreground">{t("Prop account rules")}</p><Dialog.Trigger asChild><Button variant="secondary" size="sm" type="button" disabled={!saved || loading || saving} >{t("Edit rules")}</Button></Dialog.Trigger></div>
         {loading && <p className="text-xs text-muted-foreground">{t("Loading rules…")}</p>}
         {CONDITION_KEYS.some(key => settings[key].state === "unknown") && <p className="text-xs text-muted-foreground">{t("Not all rules are set up. That does not mean there are no requirements.")}</p>}
         <div className="grid gap-3 md:grid-cols-2">{CONDITION_KEYS.filter(key => settings[key].state === "configured").map(key => <div key={key} className="rounded-xl border border-border p-3"><p className="text-xs text-muted-foreground">{t(LABELS[key])}</p><p className="mt-1 text-sm text-foreground">{settings[key].value}</p></div>)}</div>
-        <PropProgressPanel rules={propRules} trades={accountTrades} currency={account.currency} />
+        <PropProgressPanel rules={propRules} trades={accountTrades} currency={account.currency} zone={brokerZone} />
         {error && !editing && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         <Button variant="ghost" size="sm" type="button" disabled={loading || saving} onClick={() => void load()} >{t("Reload rules")}</Button>
       </div>}

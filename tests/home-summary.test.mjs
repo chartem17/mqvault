@@ -42,3 +42,13 @@ test("a trade belongs to the day it was opened, not the day it closed", () => {
   const days = lastDays([overnight], "Europe/Kyiv", 2, now);
   assert.deepEqual(days.map(d => [d.day, d.net]), [["2026-11-05", 40], ["2026-11-06", 0]]);
 });
+
+test("today's losses count trades closed today, also those opened yesterday", () => {
+  const { summarizeToday } = require("../.tmp-home-summary-tests/lib/dashboard/home-summary.js");
+  const trades = [
+    { id: "a", account_id: "x", symbol: "EURUSD", direction: "Long", opened_at: "2026-11-05T20:00:00Z", closed_at: "2026-11-06T07:00:00Z", net_pnl: -50, result_r: -1 },
+    { id: "b", account_id: "x", symbol: "EURUSD", direction: "Long", opened_at: "2026-11-06T08:00:00Z", closed_at: "2026-11-06T09:00:00Z", net_pnl: -40, result_r: -1 },
+  ];
+  const today = summarizeToday(trades, "Europe/Kyiv", new Date("2026-11-06T12:00:00Z"));
+  assert.equal(today.losses, 2); assert.equal(today.opened, 1);
+});

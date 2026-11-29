@@ -147,6 +147,7 @@ export type DayStatus = {
   day: string;
   /** Trades opened today plus saved plans not yet matched to an imported trade. */
   entries: number;
+  /** Losing trades CLOSED today, whenever they were opened: two stops today = stop for the day (owner decision 2026-11-29). */
   losses: number;
   maxTrades: number;
   maxLosses: number;
@@ -156,8 +157,9 @@ export type DayStatus = {
 /** Today's limits for one account. `pendingPlans` = today's active plans that no trade matches yet. */
 export function dayStatus(trades: readonly PlaybookTrade[], pendingPlans: number, at: number, config: PlaybookConfig): DayStatus {
   const day = zonedParts(at, config.timezone).date;
-  const today = trades.filter(trade => { try { return zonedParts(trade.opened_at, config.timezone).date === day; } catch { return false; } });
-  const losses = today.filter(trade => outcomeOf(trade, config.breakevenR) === "loss").length;
+  const on = (iso: string | null | undefined) => { if (!iso) return false; try { return zonedParts(iso, config.timezone).date === day; } catch { return false; } };
+  const today = trades.filter(trade => on(trade.opened_at));
+  const losses = trades.filter(trade => on(trade.closed_at) && outcomeOf(trade, config.breakevenR) === "loss").length;
   const entries = today.length + Math.max(0, pendingPlans);
   const blockedBy = losses >= config.maxLossesPerDay ? "losses" : entries >= config.maxTradesPerDay ? "trades" : null;
   return { day, entries, losses, maxTrades: config.maxTradesPerDay, maxLosses: config.maxLossesPerDay, blockedBy };

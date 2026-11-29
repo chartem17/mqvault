@@ -5,10 +5,11 @@
  * - Balance moves when a trade closes: closed trades in closing order, from the starting balance.
  *   Floating P&L of open positions is not known here and is not included.
  * - Max loss is static: the floor is starting balance − max loss %, it does not trail the peak.
- * - Daily loss counts what was realised that day: trades CLOSED that day, in `timezone`. This differs on purpose
- *   from the journal's "day of a trade = day it opened" (ADR 0022): a firm charges a loss to the day it happened.
- *   The limit is a % of the starting balance.
- * - A trading day is a day with at least one trade opened, in `timezone`.
+ * - Days are read in `timezone` = the account's BROKER time zone: a firm resets its day on the server clock.
+ * - Daily loss counts what was realised that day: trades CLOSED that day. This differs on purpose from the
+ *   journal's "day of a trade = day it opened" (ADR 0022): a firm charges a loss to the day it happened.
+ *   The limit is a % of the balance at the START of that day (closed trades before it), not of the starting balance.
+ * - A trading day is a day with at least one trade opened.
  * - When any closed trade has no net P&L, money figures are null: a partial sum would look exact and be wrong.
  */
 import { dayKeyOrNull, dayKey } from "../time/timezone";
@@ -44,10 +45,11 @@ export type PropProgress = {
     breachedAt: string | null;
   } | null;
   daily: {
+    /** Today's limit: % of today's start-of-day balance. */
     limit: number;
-    today: { day: string; net: number; room: number };
-    worstDay: { day: string; net: number } | null;
-    /** Days whose realised loss reached the limit. */
+    today: { day: string; startBalance: number; net: number; room: number };
+    worstDay: { day: string; net: number; limit: number } | null;
+    /** Days whose realised loss reached that day's limit. */
     breachedDays: string[];
   } | null;
   tradingDays: { done: number; required: number | null; remaining: number | null };
@@ -117,16 +119,25 @@ export function propProgress(rules: PropRules, trades: readonly PropTrade[], tim
 
   const dailyPct = positive(rules.dailyLossPercent);
   const daily = dailyPct === null ? null : (() => {
-    const limit = initial * dailyPct / 100;
     const today = dayKey(now, timezone);
+    // Balance at the start of each day = starting balance + everything closed on earlier days.
+    const days = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    let running = initial;
+    const perDay: { day: string; net: number; limit: number }[] = [];
+    for (const [day, net] of days) {
+      if (day > today) break;
+      perDay.push({ day, net, limit: running * dailyPct / 100 });
+      running += net;
+    }
+    const todayStart = initial + days.filter(([day]) => day < today).reduce((sum, [, net]) => sum + net, 0);
+    const limit = todayStart * dailyPct / 100;
     const todayNet = byDay.get(today) ?? 0;
-    const days = [...byDay.entries()];
-    const worst = days.reduce<[string, number] | null>((min, entry) => (min === null || entry[1] < min[1] ? entry : min), null);
+    const worst = perDay.reduce<{ day: string; net: number; limit: number } | null>((min, entry) => (min === null || entry.net < min.net ? entry : min), null);
     return {
       limit: round(limit),
-      today: { day: today, net: round(todayNet), room: round(Math.max(0, limit + Math.min(0, todayNet))) },
-      worstDay: worst && worst[1] < 0 ? { day: worst[0], net: round(worst[1]) } : null,
-      breachedDays: days.filter(([, net]) => net <= -limit + 1e-9).map(([day]) => day).sort(),
+      today: { day: today, startBalance: round(todayStart), net: round(todayNet), room: round(Math.max(0, limit + Math.min(0, todayNet))) },
+      worstDay: worst && worst.net < 0 ? { day: worst.day, net: round(worst.net), limit: round(worst.limit) } : null,
+      breachedDays: perDay.filter(entry => entry.net <= -entry.limit + 1e-9).map(entry => entry.day),
     };
   })();
 

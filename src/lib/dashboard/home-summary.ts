@@ -10,6 +10,7 @@ export type TodaySummary = {
   day: string;
   opened: number;
   closedCount: number;
+  /** Losses / wins of trades CLOSED today, whenever they were opened. */
   losses: number;
   wins: number;
   /** Realised P&L of trades closed today; null when any of them has no net P&L. */
@@ -26,7 +27,10 @@ export function summarizeToday(trades: readonly HomeTrade[], timezone: string, n
   const opened = trades.filter(trade => dayKeyOrNull(trade.opened_at, timezone) === day);
   const closed = opened.filter(trade => !!trade.closed_at);
   const known = closed.filter(trade => typeof trade.net_pnl === "number" && Number.isFinite(trade.net_pnl));
-  const outcomes = outcomeCounts(closed, breakevenR);
+  // Wins and losses of the day are counted by CLOSING day: a stop of yesterday's trade taken today is a stop today,
+  // and the daily loss limit is about stops taken today (owner decision 2026-11-29).
+  const closedToday = trades.filter(trade => trade.closed_at && dayKeyOrNull(trade.closed_at, timezone) === day);
+  const outcomes = outcomeCounts(closedToday, breakevenR);
   return {
     day, opened: opened.length, closedCount: closed.length,
     wins: outcomes.wins,

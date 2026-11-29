@@ -2,10 +2,10 @@
 
 import { useMemo } from "react";
 import type { JournalTrade } from "@/hooks/use-trades";
-import { useTimezone } from "@/components/providers/timezone-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { propProgress, type PropRules } from "@/lib/accounts/prop-progress";
 import { fmt } from "@/lib/journal/utils-trade";
+import { shortZoneName } from "@/lib/time/timezone";
 
 const GREEN = "var(--color-green)";
 const RED = "var(--color-red)";
@@ -23,9 +23,10 @@ const usageColor = (pct: number) => pct >= 80 ? RED : pct >= 50 ? GOLD : GREEN;
  * Prop account progress against the owner's own rules, from closed journal trades (ADR 0024).
  * Shows facts — distance to the target and to each limit, the worst point reached — without a pass/fail verdict.
  */
-export function PropProgressPanel({ rules, trades, currency }: { rules: PropRules; trades: JournalTrade[]; currency: string }) {
+/** `zone` = the account's broker time zone: the firm's day and the trading days follow the server clock. */
+export function PropProgressPanel({ rules, trades, currency, zone }: { rules: PropRules; trades: JournalTrade[]; currency: string; zone: string }) {
   const { t, tn, intl } = useI18n();
-  const { timezone } = useTimezone();
+  const timezone = zone;
   const p = useMemo(() => propProgress(rules, trades, timezone), [rules, trades, timezone]);
   const money = (value: number) => `${fmt.money(value, 2)} ${currency}`;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${fmt.money(value, 2)} ${currency}`;
@@ -53,6 +54,7 @@ export function PropProgressPanel({ rules, trades, currency }: { rules: PropRule
       {p.daily && <div className="rounded-xl border border-border p-3" style={p.daily.today.room <= 0 ? { borderColor: RED } : undefined}>
         <p className="text-xs text-muted-foreground">{t("Daily loss limit")}</p>
         <p className="mt-1 text-sm text-foreground">{t("Today: {net} · room {room} of {limit}", { net: signed(p.daily.today.net), room: money(p.daily.today.room), limit: money(p.daily.limit) })}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t("Limit from the balance at the start of the day: {balance}", { balance: money(p.daily.today.startBalance) })}</p>
         <Bar label={t("Daily loss used")} pct={(p.daily.limit - p.daily.today.room) / p.daily.limit * 100} color={usageColor((p.daily.limit - p.daily.today.room) / p.daily.limit * 100)} />
         <p className="mt-2 text-xs text-muted-foreground">{p.daily.worstDay ? t("Worst day: {day}, {net}", { day: p.daily.worstDay.day, net: signed(p.daily.worstDay.net) }) : t("No losing day yet")}{p.daily.breachedDays.length > 0 && <span style={{ color: RED }}> · {tn(p.daily.breachedDays.length, "{count} day over the limit", "{count} days over the limit")}</span>}</p>
       </div>}
@@ -62,6 +64,6 @@ export function PropProgressPanel({ rules, trades, currency }: { rules: PropRule
         {p.drawdown && <><p className={`${p.tradingDays.required !== null ? "mt-3 " : ""}text-xs text-muted-foreground`}>{t("Drawdown from peak")}</p><p className="mt-1 text-sm text-foreground">{t("Max {amount} ({pct}) · now {current}", { amount: signed(p.drawdown.maxAmount), pct: fmt.pct(p.drawdown.maxPct ?? 0), current: signed(p.drawdown.currentAmount) })}</p></>}
       </div>}
     </div>
-    <p className="text-xs text-muted-foreground">{t("From closed trades only: floating P&L of open positions is not included. Daily loss counts trades closed that day in your time zone; your firm's day may start at another hour. No pass or fail verdict.")}{p.openTrades > 0 ? ` ${tn(p.openTrades, "{count} position is open.", "{count} positions are open.")}` : ""}</p>
+    <p className="text-xs text-muted-foreground">{t("From closed trades only: floating P&L of open positions is not included. Days follow the broker clock ({zone}); daily loss counts trades closed that day. No pass or fail verdict.", { zone: shortZoneName(zone) })}{p.openTrades > 0 ? ` ${tn(p.openTrades, "{count} position is open.", "{count} positions are open.")}` : ""}</p>
   </div>;
 }
