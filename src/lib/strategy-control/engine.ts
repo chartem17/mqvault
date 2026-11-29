@@ -123,6 +123,7 @@ export function analyzeTrades(
       const evaluated = ruleEvaluators[rule.ruleType]({
         trades,
         params: rule.params,
+        breakevenR,
       });
       evaluated.checkedTradeIds.forEach((id) => checkedIds.add(id));
       evaluated.violatedTradeIds.forEach((id) => violatedIds.add(id));

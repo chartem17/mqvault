@@ -56,3 +56,24 @@ test("win rate: every closed trade with a result counts, like the journal (ADR 0
   ];
   assert.equal(analyzeTrades(trades, strategy([]), period).winRate, 66.67);
 });
+
+test("risk escalation compares an entry with the last loss already CLOSED that day (real day: 5 Nov, ACG)", () => {
+  const at = (time) => `2026-11-05T${time}:00Z`;
+  const day = { date: "2026-11-05", closedDate: "2026-11-05" };
+  const trades = [
+    trade({ ...day, id: "a", openedAt: at("08:25"), closedAt: at("09:35"), resultR: -1.11, riskPct: 0.77 }),
+    // 08:27: the 08:25 trade was still open — not "after a loss", whatever its risk.
+    trade({ ...day, id: "b", openedAt: at("08:27"), closedAt: at("09:35"), resultR: -1.12, riskPct: 0.28 }),
+    // 16:17: last closed loss is b (risk 0.28) → 1.04 > 0.28 × 1.2 → escalation.
+    trade({ ...day, id: "c", openedAt: at("16:17"), closedAt: at("17:07"), resultR: -1.04, riskPct: 1.04 }),
+  ];
+  const finding = analyzeTrades(trades, strategy([["risk_escalation_after_loss", { escalation_factor: 1.2 }]]), period).findings[0];
+  assert.deepEqual(finding.evidenceTradeIds, ["c"]);
+  assert.equal(finding.sampleSize, 1);
+});
+
+test("risk range compares risk as shown: 0.2965% passes a 0.3% minimum, 0.29% does not", () => {
+  const trades = [trade({ id: "ok", riskPct: 0.2965 }), trade({ id: "low", riskPct: 0.29 }), trade({ id: "edge", riskPct: 2.004 }), trade({ id: "high", riskPct: 2.006 })];
+  const finding = analyzeTrades(trades, strategy([["risk_range", { min_pct: 0.3, max_pct: 2 }]]), period).findings[0];
+  assert.deepEqual(finding.evidenceTradeIds, ["low", "high"]);
+});

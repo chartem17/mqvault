@@ -112,7 +112,7 @@ export function StrategyControlTab() {
   const breakevenR = useBreakevenR();
   const analysis = useMemo(() => activeStrategy ? analyzeTrades(strategyTrades, activeStrategy, period, t, breakevenR) : null, [activeStrategy, strategyTrades, period, t, breakevenR]);
   const sortedFindings = useMemo(() => { if (!analysis) return []; const rank = { critical: 0, warning: 1, insufficient: 2, no_data: 3, ok: 4 }; return [...analysis.findings].sort((a, b) => rank[a.status] - rank[b.status]); }, [analysis]);
-  const cost = useMemo(() => activeStrategy ? violationCost(strategyTrades, activeStrategy.rules, (ruleType, trades, params) => ruleEvaluators[ruleType]({ trades, params }).evidenceTrades) : null, [activeStrategy, strategyTrades]);
+  const cost = useMemo(() => activeStrategy ? violationCost(strategyTrades, activeStrategy.rules, (ruleType, trades, params) => ruleEvaluators[ruleType]({ trades, params, breakevenR }).evidenceTrades, breakevenR) : null, [activeStrategy, strategyTrades, breakevenR]);
   const focusFindings = useMemo(() => sortedFindings.filter(finding => finding.status !== "ok"), [sortedFindings]);
   async function handleCreateStrategy(strategy: StrategyProfile) { const accountId = activeAccountId; try { if (editing) await updateStrategy(editing.id, strategy); else await createStrategy(strategy); if (accountRef.current === accountId) { setBuilderOpen(false); setEditing(null); } } catch { /* Keep the builder open; the hook exposes the save error. */ } }
   function openEditor(strategy: StrategyProfile | null) { setEditing(strategy); setBuilderOpen(true); }

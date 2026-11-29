@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Info } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,6 @@ import type { StrategyProfile, Trade } from "@/lib/strategy-control/types";
 
 const CLEAN = "var(--color-chart-clean)", ACTUAL = "var(--color-chart-actual)";
 const PAD = { top: 14, right: 12, bottom: 30, left: 52 };
-const evaluate: RuleViolations = (ruleType, trades, params) => ruleEvaluators[ruleType]({ trades, params }).evidenceTrades;
 const signed = (value: number) => (Math.abs(value) < 0.005 ? "0R" : `${value > 0 ? "+" : ""}${value.toFixed(2)}R`);
 const dateLabel = (day: string) => { const [, month, date] = day.split("-"); return `${date}.${month}`; };
 
@@ -36,7 +36,11 @@ function smoothPath(points: [number, number][]): string {
 export function ViolationCostPanel({ trades, strategy }: { trades: Trade[]; strategy: StrategyProfile }) {
   const { t, tn } = useI18n();
   const router = useRouter();
-  const cost = useMemo(() => violationCost(trades, strategy.rules, evaluate), [trades, strategy.rules]);
+  const breakevenR = useBreakevenR();
+  const cost = useMemo(() => {
+    const evaluate: RuleViolations = (ruleType, list, params) => ruleEvaluators[ruleType]({ trades: list, params, breakevenR }).evidenceTrades;
+    return violationCost(trades, strategy.rules, evaluate, breakevenR);
+  }, [trades, strategy.rules, breakevenR]);
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const svg = useRef<SVGSVGElement | null>(null);
