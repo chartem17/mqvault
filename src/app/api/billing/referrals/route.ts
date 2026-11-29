@@ -12,7 +12,9 @@ export async function GET(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
   const { admin, ownerId } = context;
-  let { data: own, error } = await admin.from("referral_codes").select("code").eq("user_id", ownerId).maybeSingle();
+  const first = await admin.from("referral_codes").select("code").eq("user_id", ownerId).maybeSingle();
+  let own = first.data;
+  const error = first.error;
   if (error?.code === MISSING_TABLE) return json({ available: false });
   if (error) return json({ error: "Referrals are temporarily unavailable" }, 503);
   for (let attempt = 0; !own && attempt < 5; attempt++) {
