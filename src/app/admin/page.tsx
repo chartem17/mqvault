@@ -9,7 +9,7 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 
 type Settings = { enforce: boolean; launched_at: string | null; trial_days: number; founding_limit: number; referral_reward_days: number; referral_yearly_cap: number; referral_friend_percent: number; referral_hold_days: number };
 type Promo = { code: string; percent_off: number; duration_months: number; valid_until: string | null; max_redemptions: number | null; redemptions: number; active: boolean; note: string | null };
-type Invite = { token: string; label: string; max_uses: number | null; uses: number; trial_days: number | null; expires_at: string | null; active: boolean };
+type Invite = { token: string; label: string; max_uses: number | null; uses: number; trial_days: number | null; expires_at: string | null; active: boolean; used_by: string[] };
 type Referral = { referred_user_id: string; referred: string; referrer: string; status: string; flags: string[]; first_paid_at: string | null; created_at: string };
 type BillingEvent = { id: string; email: string; kind: string; plan: string | null; days: number | null; amount: number | null; currency: string | null; note: string | null; created_at: string };
 type Admin = { available: boolean; settings?: Settings; users?: { total: number; new7: number; new30: number }; paying?: { total: number; core: number; pro: number }; founding?: { taken: number }; revenue30?: number; promos?: Promo[]; invites?: Invite[]; referrals?: Referral[]; events?: BillingEvent[] };
@@ -33,6 +33,8 @@ export default function AdminPage() {
   const [data, setData] = useState<Admin | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const inviteUrl = (token: string) => typeof window === "undefined" ? "" : `${window.location.origin}/signup?invite=${token}`;
 
   const load = useCallback(async () => {
     const response = await fetch("/api/admin/billing", { cache: "no-store", credentials: "same-origin" });
@@ -118,16 +120,25 @@ export default function AdminPage() {
       </Section>
 
       <Section title={t("Invite links")}>
-        <form className="grid gap-3 sm:grid-cols-5" onSubmit={event => { const v = form(event); void act({ action: "invite_create", label: v.label, maxUses: v.maxUses, trialDays: v.trialDays, expiresAt: v.expiresAt ? `${v.expiresAt}T23:59:59Z` : "" }); }}>
+        <p className="text-xs text-muted-foreground">{t("Each link is personal: one sign-up by default, then it stops working. Create as many as you need at once and send one to each person.")}</p>
+        <form className="mt-3 grid gap-3 sm:grid-cols-6" onSubmit={event => { const v = form(event); void act({ action: "invite_create", label: v.label, count: v.count, maxUses: v.maxUses, trialDays: v.trialDays, expiresAt: v.expiresAt ? `${v.expiresAt}T23:59:59Z` : "" }, body => setFresh(Array.isArray(body.tokens) ? body.tokens as string[] : [])); }}>
           <label className={`${field} sm:col-span-2`}><span>{t("Label")}</span><Input name="label" required placeholder={t("Early users, Telegram")} /></label>
-          <label className={field}><span>{t("Max uses")}</span><Input name="maxUses" type="number" min={1} /></label>
+          <label className={field}><span>{t("How many links")}</span><Input name="count" type="number" min={1} max={100} defaultValue={1} /></label>
+          <label className={field}><span>{t("Sign-ups per link")}</span><Input name="maxUses" type="number" min={1} defaultValue={1} /></label>
           <label className={field}><span>{t("Trial days")}</span><Input name="trialDays" type="number" min={1} max={365} placeholder="60" /></label>
           <label className={field}><span>{t("Expires")}</span><Input name="expiresAt" type="date" /></label>
-          <div><Button type="submit" disabled={busy}>{t("Create link")}</Button></div>
+          <div className="sm:col-span-6"><Button type="submit" disabled={busy}>{t("Create links")}</Button></div>
         </form>
-        <ul className="mt-4 divide-y divide-border text-sm">{(data.invites ?? []).map(i => { const url = typeof window === "undefined" ? "" : `${window.location.origin}/signup?invite=${i.token}`; return <li key={i.token} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <span className="min-w-0"><b>{i.label}</b> · {i.uses}{i.max_uses ? ` / ${i.max_uses}` : ""} · {i.trial_days ? t("{days} days trial", { days: String(i.trial_days) }) : t("standard trial")} · {t("until {date}", { date: date(i.expires_at) })}<br /><code className="break-all text-xs text-muted-foreground">{url}</code></span>
-          <span className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(url)}>{t("Copy")}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void act({ action: "invite_toggle", token: i.token, active: !i.active })}>{i.active ? t("Turn off") : t("Turn on")}</Button></span>
+        {fresh.length > 0 && <div className="mt-4 rounded-xl border border-primary/40 bg-primary/5 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">{t("New links: {count}", { count: String(fresh.length) })}</span>
+            <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(fresh.map(inviteUrl).join("\n"))}>{t("Copy all")}</Button></div>
+          <ul className="mt-2 space-y-1 text-xs">{fresh.map(token => <li key={token}><code className="break-all">{inviteUrl(token)}</code></li>)}</ul>
+        </div>}
+        <ul className="mt-4 divide-y divide-border text-sm">{(data.invites ?? []).map(i => { const full = i.max_uses !== null && i.uses >= i.max_uses; return <li key={i.token} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span className="min-w-0"><b>{i.label}</b> · {i.uses}{i.max_uses ? ` / ${i.max_uses}` : ""} · {i.trial_days ? t("{days} days trial", { days: String(i.trial_days) }) : t("standard trial")} · {t("until {date}", { date: date(i.expires_at) })}
+            {i.used_by.length > 0 ? <span className="text-green"> · {t("used by {emails}", { emails: i.used_by.join(", ") })}</span> : <span className="text-muted-foreground"> · {t("not used yet")}</span>}
+            <br /><code className="break-all text-xs text-muted-foreground">{inviteUrl(i.token)}</code></span>
+          <span className="flex gap-1">{!full && i.active && <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(inviteUrl(i.token))}>{t("Copy")}</Button>}{!full && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act({ action: "invite_toggle", token: i.token, active: !i.active })}>{i.active ? t("Turn off") : t("Turn on")}</Button>}</span>
         </li>; })}</ul>
       </Section>
 

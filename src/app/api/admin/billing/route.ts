@@ -40,6 +40,13 @@ export async function GET(request: Request) {
     db.from("billing_events").select("id, user_id, kind, plan, days, amount, currency, note, created_at").order("created_at", { ascending: false }).limit(50),
   ]);
   const paying = active.data ?? [];
+  // Who signed up with each invite link (the sign-up route records the token next to the e-mail).
+  const usedBy = new Map<string, string[]>();
+  const tokens = (invites.data ?? []).map(row => row.token as string);
+  if (tokens.length) {
+    const { data } = await db.from("beta_invites").select("email, invite_token").in("invite_token", tokens);
+    for (const row of data ?? []) usedBy.set(row.invite_token as string, [...(usedBy.get(row.invite_token as string) ?? []), row.email as string]);
+  }
   const emails = new Map<string, string>();
   const ids = [...new Set([...(referrals.data ?? []).flatMap(r => [r.referred_user_id, r.referrer_user_id]), ...(events.data ?? []).map(e => e.user_id)])];
   if (ids.length) {
@@ -53,7 +60,7 @@ export async function GET(request: Request) {
     paying: { total: paying.length, core: paying.filter(r => r.plan === "core" && !r.founding).length, pro: paying.filter(r => r.plan === "pro" || r.founding).length },
     founding: { taken: founding.count ?? 0 },
     revenue30: (revenue.data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
-    promos: promos.data ?? [], invites: invites.data ?? [],
+    promos: promos.data ?? [], invites: (invites.data ?? []).map(row => ({ ...row, used_by: usedBy.get(row.token as string) ?? [] })),
     referrals: (referrals.data ?? []).map(r => ({ ...r, referred: emails.get(r.referred_user_id) ?? "", referrer: emails.get(r.referrer_user_id) ?? "" })),
     events: (events.data ?? []).map(e => ({ ...e, email: emails.get(e.user_id) ?? "" })),
   });
@@ -133,13 +140,15 @@ export async function POST(request: Request) {
     }
     case "invite_create": {
       const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
-      const maxUses = optInt(body.maxUses, 1, 100000);
+      // One person per link by default: a personal invite cannot be passed around (owner's decision 2026-11-29).
+      const maxUses = optInt(body.maxUses, 1, 100000) ?? 1;
+      const count = optInt(body.count, 1, 100) ?? 1;
       const trialDays = optInt(body.trialDays, 1, 365);
       const expiresAt = isoOrNull(body.expiresAt);
-      if (!label || maxUses === undefined || trialDays === undefined || expiresAt === undefined) return json({ error: "Check the label, uses and dates" }, 400);
-      const token = newInviteToken();
-      const { error } = await db.from("invite_links").insert({ token, label, max_uses: maxUses, trial_days: trialDays, expires_at: expiresAt });
-      return error ? json({ error: "Could not create the link" }, 500) : json({ ok: true, token });
+      if (!label || maxUses === undefined || count === undefined || trialDays === undefined || expiresAt === undefined) return json({ error: "Check the label, uses and dates" }, 400);
+      const rows = Array.from({ length: count }, () => ({ token: newInviteToken(), label, max_uses: maxUses, trial_days: trialDays, expires_at: expiresAt }));
+      const { error } = await db.from("invite_links").insert(rows);
+      return error ? json({ error: "Could not create the link" }, 500) : json({ ok: true, tokens: rows.map(row => row.token) });
     }
     case "invite_toggle": {
       const token = normalizeInviteToken(body.token);
