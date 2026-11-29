@@ -6,7 +6,7 @@ import { Hint } from "@/components/ui/hint";
 import { Switch } from "@/components/ui/switch";
 import { screenshotImageUrl } from '@/lib/journal/screenshot-gallery';
 import { EmptyState } from "@/components/ui/empty-state";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pencil, Plus, Search, Trash2, SlidersHorizontal, GripVertical, LayoutGrid, Table as TableIcon, Filter, ListChecks, Images, Upload } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui/primitives';
 import { ManualTradeModal } from '@/components/journal/manual-trade-modal';
@@ -33,6 +33,23 @@ import { activeJournalFilters, describeJournalFilter, journalFilterKind, matches
 const positive = 'var(--color-green)', negative = 'var(--color-red)';
 function session(trade: JournalTrade) { try { return getSessionLabel(trade.opened_at); } catch { return trade.session || '—'; } }
 const labelOf = (id: JournalColumnId) => JOURNAL_COLUMNS.find(c => c.id === id)!.label;
+/** Table rows rendered at first and per step; the rest come in as the reader scrolls (a 300-row table hovered slowly). */
+const ROW_STEP = 100;
+
+/** Last row of the table: loads the next rows when it scrolls into view, or on click. */
+function MoreRows({ colSpan, left, onMore }: { colSpan: number; left: number; onMore: () => void }) {
+  const { tn } = useI18n();
+  const cell = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    const node = cell.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) onMore(); }, { rootMargin: "400px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [onMore]);
+  return <tr><td ref={cell} colSpan={colSpan} className="px-3 py-3 text-center"><Button variant="ghost" size="sm" onClick={onMore}>{tn(left, "Show {count} more trade", "Show {count} more trades")}</Button></td></tr>;
+}
+
 export function JournalTab({ focus = NO_JOURNAL_FOCUS, onClearFocus, review = false, onReviewChange, gallery = false, onGalleryChange }: { focus?: JournalFocus; onClearFocus?: () => void; review?: boolean; onReviewChange?: (open: boolean) => void; gallery?: boolean; onGalleryChange?: (open: boolean) => void } = {}) {
   const { trades: allTrades, visibleTrades, accounts, activeAccountId, loading, saving, error, createTrade, updateTrade, deleteTrade, refreshTrades } = useTrades();
   const newsKey = useMemo(() => tradeNewsKey(allTrades), [allTrades]);
@@ -140,6 +157,11 @@ export function JournalTab({ focus = NO_JOURNAL_FOCUS, onClearFocus, review = fa
     const result = typeof left === 'number' && typeof right === 'number' ? left - right : String(left).localeCompare(String(right), undefined, { numeric: true });
     return (ascending ? result : -result) || a.id.localeCompare(b.id);
   });
+  // The table shows ROW_STEP rows and grows on scroll; a new filter or sort starts from the top again.
+  const listKey = `${filtered.length}|${filtered[0]?.id ?? ''}|${sort}|${ascending}`;
+  const [rowLimit, setRowLimit] = useState({ key: '', count: ROW_STEP });
+  const shownRows = rowLimit.key === listKey ? rowLimit.count : ROW_STEP;
+  const showMoreRows = useCallback(() => setRowLimit(current => ({ key: listKey, count: (current.key === listKey ? current.count : ROW_STEP) + ROW_STEP })), [listKey]);
   function setFilter(id: JournalColumnId, patch: JournalColumnFilter) { setFilters(current => ({ ...current, [id]: { ...current[id], ...patch } })); }
   function clearFilter(id: JournalColumnId) { setFilters(current => { const next = { ...current }; delete next[id]; return next; }); }
   function filterField(id: JournalColumnId) {
@@ -222,8 +244,8 @@ export function JournalTab({ focus = NO_JOURNAL_FOCUS, onClearFocus, review = fa
         ))}
       </div>
     ) : (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-xs"><thead><tr className="border-b border-border">{columns.map((id, index) => <th key={id} scope="col" draggable={editing && prefs.canEdit} onDragStart={e => { if (!editing || !prefs.canEdit) { e.preventDefault(); return; } setDragging(id); e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragging(null)} onDragOver={e => { if (editing && dragging && prefs.canEdit) e.preventDefault(); }} onDrop={e => { e.preventDefault(); if (dragging) move(dragging, id); setDragging(null); }} className={`whitespace-nowrap px-3 py-3 text-left font-semibold ${editing ? 'bg-primary/10 ring-1 ring-inset ring-primary/20' : 'text-muted-foreground'}`}><span className="inline-flex items-center gap-1">{editing && <GripVertical className="h-4 w-4 cursor-grab" />}{labelFor(id)}{editing && <><Button variant="ghost" size="sm" aria-label={t('Move {name} left', { name: labelFor(id) })} disabled={!prefs.canEdit || index === 0} onClick={() => move(id, columns[index - 1])}>←</Button><Button variant="ghost" size="sm" aria-label={t('Move {name} right', { name: labelFor(id) })} disabled={!prefs.canEdit || index === columns.length - 1} onClick={() => move(id, columns[index + 1])}>→</Button></>}</span></th>)}<th scope="col" className="sticky right-0 bg-card px-3 py-3">{t("Actions")}</th></tr></thead><tbody>
-      {loading ? <tr><td colSpan={columns.length + 1} className="p-8"><EmptyState title={t("Loading trades…")} role="status" /></td></tr> : !filtered.length ? <tr><td colSpan={columns.length + 1} className="p-8"><EmptyState {...emptyProps} /></td></tr> : filtered.map((trade, index) => <tr key={trade.id} className={`border-b border-border/50 hover:bg-secondary/30 ${index % 2 ? 'bg-background/30' : ''}`}>{columns.map(id => <td key={id} className="whitespace-nowrap px-3 py-2">{cell(trade, id)}</td>)}<td className="sticky right-0 bg-card px-3 py-2"><div className="flex justify-end gap-2"><Button variant="ghost" size="icon" aria-label={t("Edit trade")} onClick={() => { setEditingTrade(trade); setShowModal(true); }}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" aria-label={t("Delete trade")} disabled={saving} onClick={() => void remove(trade.id)}><Trash2 className="h-4 w-4" /></Button></div></td></tr>)}
+    <div data-field-still className="overflow-x-auto rounded-xl border border-border bg-card [contain:paint]"><table className="w-full text-xs"><thead><tr className="border-b border-border">{columns.map((id, index) => <th key={id} scope="col" draggable={editing && prefs.canEdit} onDragStart={e => { if (!editing || !prefs.canEdit) { e.preventDefault(); return; } setDragging(id); e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDragging(null)} onDragOver={e => { if (editing && dragging && prefs.canEdit) e.preventDefault(); }} onDrop={e => { e.preventDefault(); if (dragging) move(dragging, id); setDragging(null); }} className={`whitespace-nowrap px-3 py-3 text-left font-semibold ${editing ? 'bg-primary/10 ring-1 ring-inset ring-primary/20' : 'text-muted-foreground'}`}><span className="inline-flex items-center gap-1">{editing && <GripVertical className="h-4 w-4 cursor-grab" />}{labelFor(id)}{editing && <><Button variant="ghost" size="sm" aria-label={t('Move {name} left', { name: labelFor(id) })} disabled={!prefs.canEdit || index === 0} onClick={() => move(id, columns[index - 1])}>←</Button><Button variant="ghost" size="sm" aria-label={t('Move {name} right', { name: labelFor(id) })} disabled={!prefs.canEdit || index === columns.length - 1} onClick={() => move(id, columns[index + 1])}>→</Button></>}</span></th>)}<th scope="col" className="sticky right-0 bg-card px-3 py-3">{t("Actions")}</th></tr></thead><tbody>
+      {loading ? <tr><td colSpan={columns.length + 1} className="p-8"><EmptyState title={t("Loading trades…")} role="status" /></td></tr> : !filtered.length ? <tr><td colSpan={columns.length + 1} className="p-8"><EmptyState {...emptyProps} /></td></tr> : <>{filtered.slice(0, shownRows).map((trade, index) => <tr key={trade.id} className={`border-b border-border/50 hover:bg-secondary/30 ${index % 2 ? 'bg-background/30' : ''}`}>{columns.map(id => <td key={id} className="whitespace-nowrap px-3 py-2">{cell(trade, id)}</td>)}<td className="sticky right-0 bg-card px-3 py-2"><div className="flex justify-end gap-2"><Button variant="ghost" size="icon" aria-label={t("Edit trade")} onClick={() => { setEditingTrade(trade); setShowModal(true); }}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" aria-label={t("Delete trade")} disabled={saving} onClick={() => void remove(trade.id)}><Trash2 className="h-4 w-4" /></Button></div></td></tr>)}{filtered.length > shownRows && <MoreRows colSpan={columns.length + 1} left={filtered.length - shownRows} onMore={showMoreRows} />}</>}
     </tbody></table></div>
     )}
     {modal}

@@ -675,6 +675,11 @@ export default function DotField({
       return { x: event.clientX - origin.left, y: event.clientY - origin.top };
     };
     const onMove = (event: PointerEvent) => {
+      // Dense opaque content (the journal table) hides the field anyway: stirring it there only costs frames.
+      if ((event.target as Element | null)?.closest?.("[data-field-still]")) {
+        pointer.inside = false;
+        return;
+      }
       const point = local(event);
       if (!pointer.inside) {
         // Start from where the pointer came in, not where it last left.
