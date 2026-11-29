@@ -6,10 +6,10 @@ import { extendPaidUntil } from "@/lib/billing/entitlement";
 import { isPlanId } from "@/lib/billing/plans";
 import { dueRewards, type ReferralRow } from "@/lib/billing/referrals";
 import { resetBillingCache } from "@/lib/billing/server";
+import { isMissingTable } from "@/lib/supabase/missing-table";
 
 export const dynamic = "force-dynamic";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const MISSING_TABLE = "42P01";
 const DAY = 86_400_000;
 
 /** Owner only (ADR 0025): the installation owner runs billing from the admin page. */
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const db = context.admin;
   const now = new Date(), since7 = new Date(now.getTime() - 7 * DAY).toISOString(), since30 = new Date(now.getTime() - 30 * DAY).toISOString();
   const settings = await db.from("billing_settings").select("*").maybeSingle();
-  if (settings.error?.code === MISSING_TABLE) return json({ available: false });
+  if (isMissingTable(settings.error)) return json({ available: false });
   const [users, new7, new30, active, founding, revenue, promos, invites, referrals, events] = await Promise.all([
     db.from("app_users").select("id", { count: "exact", head: true }),
     db.from("app_users").select("id", { count: "exact", head: true }).gte("created_at", since7),

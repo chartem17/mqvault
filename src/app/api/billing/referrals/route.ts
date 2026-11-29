@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { resolveUser } from "@/lib/auth/current-user";
 import { newReferralCode } from "@/lib/billing/codes";
 import { referralSummary, type ReferralRow } from "@/lib/billing/referrals";
+import { isMissingTable } from "@/lib/supabase/missing-table";
 
 export const dynamic = "force-dynamic";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const MISSING_TABLE = "42P01";
 
 /** GET → the user's referral code (created on first request) and progress, without friends' identities (ADR 0025). */
 export async function GET(request: Request) {
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const first = await admin.from("referral_codes").select("code").eq("user_id", ownerId).maybeSingle();
   let own = first.data;
   const error = first.error;
-  if (error?.code === MISSING_TABLE) return json({ available: false });
+  if (isMissingTable(error)) return json({ available: false });
   if (error) return json({ error: "Referrals are temporarily unavailable" }, 503);
   for (let attempt = 0; !own && attempt < 5; attempt++) {
     const inserted = await admin.from("referral_codes").insert({ user_id: ownerId, code: newReferralCode() }).select("code").maybeSingle();

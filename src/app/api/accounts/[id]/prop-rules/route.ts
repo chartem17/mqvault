@@ -8,7 +8,7 @@ type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function json(value: unknown, status = 200) { return NextResponse.json(value, { status, headers: { "Cache-Control": "no-store" } }); }
 function databaseError(code: string) {
-  if (code === "42703" || code === "42P01") return json({ error: "Editing rules requires the prop rules v1 migration.", code: "schema_pending" }, 503);
+  if (code === "42703" || code === "42P01" || code === "PGRST205") return json({ error: "Editing rules requires the prop rules v1 migration.", code: "schema_pending" }, 503);
   console.error("Prop rules database operation failed", { code });
   return json({ error: "Account rules operation failed" }, 500);
 }

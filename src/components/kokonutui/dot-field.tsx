@@ -508,8 +508,15 @@ export default function DotField({
     let visible = true;
     const drifting = Number.isFinite(idleFrameMs) && idleFrameMs > 0;
 
+    // Where the canvas sits on screen. Read once per resize or scroll, never per pointer move: a pointer move over
+    // content that changes on hover (a long table) would otherwise force a full layout of the page every event,
+    // which dropped the journal table to a few frames a second (fixed 2026-11-29).
+    const origin = { left: 0, top: 0, stale: true };
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
+      origin.left = rect.left;
+      origin.top = rect.top;
+      origin.stale = false;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       size.width = rect.width;
       size.height = rect.height;
@@ -654,9 +661,18 @@ export default function DotField({
       attributeFilter: ["class", "style", "data-theme"],
     });
 
+    const onScroll = () => {
+      origin.stale = true;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     const local = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      if (origin.stale) {
+        const rect = canvas.getBoundingClientRect();
+        origin.left = rect.left;
+        origin.top = rect.top;
+        origin.stale = false;
+      }
+      return { x: event.clientX - origin.left, y: event.clientY - origin.top };
     };
     const onMove = (event: PointerEvent) => {
       const point = local(event);
@@ -714,6 +730,7 @@ export default function DotField({
       intersection.disconnect();
       document.removeEventListener("visibilitychange", updateVisible);
       themeObserver.disconnect();
+      window.removeEventListener("scroll", onScroll, { capture: true });
       root.removeEventListener("pointermove", onMove);
       root.removeEventListener("pointerleave", onLeave);
       root.removeEventListener("pointerdown", onDown);

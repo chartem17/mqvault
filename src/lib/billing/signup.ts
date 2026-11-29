@@ -4,9 +4,9 @@
  */
 import type { createServerSupabase } from "@/lib/supabase/server";
 import { referralFlags } from "./referrals";
+import { isMissingTable } from "../supabase/missing-table";
 
 type Db = ReturnType<typeof createServerSupabase>;
-const MISSING_TABLE = "42P01";
 const DAY = 86_400_000;
 
 export async function applySignupBonuses(admin: Db, user: { id: string; email: string | null }, referralCode: string | null): Promise<void> {
@@ -24,7 +24,7 @@ export async function applySignupBonuses(admin: Db, user: { id: string; email: s
     }
     if (referralCode) {
       const { data: owner, error } = await admin.from("referral_codes").select("user_id").eq("code", referralCode).maybeSingle();
-      if (error?.code === MISSING_TABLE || !owner || owner.user_id === user.id) return;
+      if (isMissingTable(error) || !owner || owner.user_id === user.id) return;
       const since = new Date(Date.now() - DAY).toISOString();
       const [{ count }, { data: referrer }] = await Promise.all([
         admin.from("referrals").select("referred_user_id", { count: "exact", head: true }).eq("referrer_user_id", owner.user_id).gte("created_at", since),

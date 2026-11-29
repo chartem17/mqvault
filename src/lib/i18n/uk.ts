@@ -881,6 +881,7 @@ export const uk: Dictionary = {
   "No losing trades yet": "Збиткових угод ще немає",
   "Set a starting balance for %": "Задайте стартовий баланс для %",
   "No drawdown yet": "Просадки ще не було",
+  "Latest trades": "Останні угоди",
   "Subscription: your plan, trial dates, records of payments (amount, currency and the payment reference), promo codes you used and the friends who signed up with your referral link.": "Підписка: твій план, дати пробного періоду, записи про оплати (сума, валюта й ідентифікатор платежу), використані промокоди та друзі, які зареєструвались за твоїм реферальним посиланням.",
   "Usage: which pages of the app you open and a few product events (for example, finished the tour or added an account), without your trades, amounts, e-mail or anything you type. Our server sends them under a random-looking code instead of your account, without your IP address and without cookies.": "Використання: які сторінки застосунку ти відкриваєш і кілька подій продукту (наприклад, пройдено тур або додано рахунок) — без твоїх угод, сум, електронної пошти чи будь-чого, що ти вводиш. Наш сервер надсилає їх під випадковим на вигляд кодом замість твого акаунта, без IP-адреси та без cookies.",
   "When enabled, PostHog (EU servers) receives the usage events described above, only from our server, to show us how the app is used.": "Якщо ввімкнено, PostHog (сервери в ЄС) отримує описані вище події використання — лише від нашого сервера, щоб ми бачили, як користуються застосунком.",

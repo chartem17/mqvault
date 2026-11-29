@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { resolveUser } from "@/lib/auth/current-user";
 import { billingSettings, loadEntitlement } from "@/lib/billing/server";
 import { FOUNDING_PRICE, PLANS } from "@/lib/billing/plans";
+import { isMissingTable } from "@/lib/supabase/missing-table";
 
 export const dynamic = "force-dynamic";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const MISSING_TABLE = "42P01";
 
 /** GET → the user's plan, trial and prices, plus founding places left (ADR 0025). */
 export async function GET(request: Request) {
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
       billingSettings(context.admin),
       context.admin.from("subscriptions").select("user_id", { count: "exact", head: true }).eq("founding", true),
     ]);
-    const available = !founding.error || founding.error.code !== MISSING_TABLE;
+    const available = !founding.error || !isMissingTable(founding.error);
     const taken = founding.count ?? 0;
     return json({
       available, enforced: settings.enforce, entitlement, plans: PLANS, foundingPrice: FOUNDING_PRICE,

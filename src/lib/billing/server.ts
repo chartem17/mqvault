@@ -8,8 +8,8 @@ import type { UserContext } from "@/lib/auth/current-user";
 import { accountLimit, canUse, DEFAULT_BILLING, entitlement, type BillingSettings, type Entitlement, type SubscriptionRow } from "./entitlement";
 import type { Feature } from "./plans";
 import { msg } from "../i18n/core";
+import { isMissingTable } from "../supabase/missing-table";
 
-const MISSING_TABLE = "42P01";
 const SETTINGS_TTL_MS = 30_000;
 let cached: { at: number; value: BillingSettings } | null = null;
 
@@ -18,7 +18,7 @@ type Db = UserContext["admin"];
 export async function billingSettings(admin: Db): Promise<BillingSettings> {
   if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
   const { data, error } = await admin.from("billing_settings").select("enforce, launched_at, trial_days, founding_limit").maybeSingle();
-  if (error && error.code !== MISSING_TABLE) throw new Error(`billing_settings read failed: ${error.code}`);
+  if (error && !isMissingTable(error)) throw new Error(`billing_settings read failed: ${error.code}`);
   const value: BillingSettings = data
     ? { enforce: data.enforce === true, launchedAt: data.launched_at ?? null, trialDays: Number(data.trial_days ?? 30), foundingLimit: Number(data.founding_limit ?? 50) }
     : DEFAULT_BILLING;
@@ -37,7 +37,7 @@ export async function entitlementForUser(admin: Db, userId: string): Promise<Ent
   const isOwner = user.data?.is_owner === true;
   if (isOwner || !settings.enforce) return entitlement({ isOwner, userCreatedAt: null, settings, subscription: null });
   const sub = await admin.from("subscriptions").select("plan, paid_until, trial_ends_at, founding, promo_code, promo_percent, promo_until").eq("user_id", userId).maybeSingle();
-  if (sub.error && sub.error.code !== MISSING_TABLE) throw new Error(`subscriptions read failed: ${sub.error.code}`);
+  if (sub.error && !isMissingTable(sub.error)) throw new Error(`subscriptions read failed: ${sub.error.code}`);
   return entitlement({ isOwner: false, userCreatedAt: user.data?.created_at ?? null, settings, subscription: (sub.data as SubscriptionRow | null) ?? null });
 }
 
