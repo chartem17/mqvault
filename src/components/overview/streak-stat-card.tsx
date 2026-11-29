@@ -5,6 +5,8 @@ import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTrades, type JournalTrade } from "@/hooks/use-trades";
 import { fmt } from "@/lib/journal/utils-trade";
+import { tradeOutcome } from "@/lib/journal/trade-outcome";
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { Panel } from "../ui/primitives";
 import { CardLabel } from "./card-content";
 
@@ -17,7 +19,7 @@ type StreakSummary = {
   longestWin: StreakInfo | null;
   longestLoss: StreakInfo | null;
 };
-function computeStreaks(trades: StreakTrade[]): StreakSummary {
+function computeStreaks(trades: StreakTrade[], breakevenR: number): StreakSummary {
   const sorted = [...trades].sort((a, b) => (a.opened_at ?? "").localeCompare(b.opened_at ?? ""));
   let currentType: "win" | "loss" | "none" = "none";
   let currentCount = 0;
@@ -26,9 +28,11 @@ function computeStreaks(trades: StreakTrade[]): StreakSummary {
   let longestWin: StreakInfo | null = null;
   let longestLoss: StreakInfo | null = null;
   for (const trade of sorted) {
+    // An open trade has no result; a break-even trade is neither a win nor a loss and does not break a streak (ADR 0023).
+    const outcome = tradeOutcome(trade, breakevenR);
+    if (outcome === null || outcome === "breakeven") continue;
     const pnl = trade.net_pnl ?? 0;
-    const type: "win" | "loss" | "none" = pnl > 0 ? "win" : pnl < 0 ? "loss" : "none";
-    if (type === "none") { currentType = "none"; currentCount = 0; currentPnl = 0; continue; }
+    const type: "win" | "loss" = outcome;
     if (type === currentType) { currentCount += 1; currentPnl += pnl; }
     else { currentType = type; currentCount = 1; currentPnl = pnl; currentStart = (trade.opened_at ?? "").slice(0, 10); }
     const info: StreakInfo = { count: currentCount, pnl: currentPnl, startDate: currentStart, endDate: (trade.opened_at ?? "").slice(0, 10) };
@@ -44,7 +48,8 @@ export function StreakStatCard() {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
-  const summary = useMemo(() => computeStreaks(visibleTrades), [visibleTrades]);
+  const breakevenR = useBreakevenR();
+  const summary = useMemo(() => computeStreaks(visibleTrades, breakevenR), [visibleTrades, breakevenR]);
   const baseBalance = useMemo(() => {
     if (activeAccountId !== "all" && activeAccount) return activeAccount.initialBalance || 0;
     return accounts.filter(account => includedAccountIds.includes(account.id)).reduce((sum, account) => sum + (account.initialBalance || 0), 0);

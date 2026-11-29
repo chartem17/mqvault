@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const f = require("../.tmp-trade-financials-tests/lib/journal/trade-financials.js");
 const s = require("../.tmp-trade-financials-tests/lib/journal/trade-stats.js");
+const a = require("../.tmp-trade-financials-tests/lib/journal/advanced-stats.js");
 
 const closed = "2026-11-10T12:00:00Z";
 
@@ -111,16 +112,41 @@ test("dashboard stats: a missing R is not 0R, and open trades do not count", () 
   const trades = [t(100, 2), t(-50, -1), t(30, null), t(0, 0), t(0, null, { closed_at: null })];
   const stats = s.computeStats(trades);
   assert.equal(stats.total, 4);
-  assert.equal(stats.winRate, 50);
+  assert.equal(stats.winRate, 66.67, "2 wins of 3 decided; the 0R trade is break-even, not a loss");
   assert.equal(stats.be, 1);
+  assert.equal(stats.breakevenRate, 25);
   assert.equal(stats.rCount, 3);
   assert.equal(stats.avgR, 1 / 3, "(2 − 1 + 0) / 3, not / 5");
   assert.equal(stats.expectancy, 20);
   assert.equal(stats.profitFactor, 130 / 50);
-  const buckets = Object.fromEntries(s.rDistribution(trades).map(b => [b.range, b.count]));
-  assert.equal(buckets["-2..-1R"], 1);
-  assert.equal(buckets["-1..0R"], 1, "only the 0R trade: trades without R (closed or open) are not counted as 0R");
-  assert.equal(buckets["1..2R"], 1);
+  assert.equal(stats.avgWin, 65);
+  assert.equal(stats.avgLoss, -50);
+});
+
+test("break-even by R (ADR 0023): a moved stop at +0.05R is neither a win nor a loss, money still counts", () => {
+  const trades = [t(100, 1), t(-100, -1), t(4, 0.04), t(-3, -0.03), t(-3, -0.03)];
+  const stats = s.computeStats(trades);
+  assert.equal(stats.wins, 1); assert.equal(stats.losses, 1); assert.equal(stats.be, 3);
+  assert.equal(stats.winRate, 50, "the old rule said 2 of 5 = 40 %");
+  assert.equal(stats.breakevenRate, 60);
+  assert.equal(stats.totalPnl, -2, "money of break-even trades is kept");
+  assert.equal(stats.profitFactor, 104 / 106, "gross profit / gross loss over every net");
+  assert.equal(s.computeStats(trades, 0.02).winRate, 40, "the threshold is the Playbook setting");
+});
+
+test("empty and one-sided stats are null or Infinity, never a misleading 0", () => {
+  const empty = s.computeStats([]);
+  assert.equal(empty.winRate, null); assert.equal(empty.avgR, null); assert.equal(empty.profitFactor, null);
+  assert.equal(empty.bestTrade, null); assert.equal(empty.avgWin, null);
+  assert.equal(s.computeStats([t(50, null)]).avgR, null, "no R anywhere: no average R");
+  assert.equal(s.computeStats([t(50, 1), t(20, 0.5)]).profitFactor, Infinity, "no losses yet");
+});
+
+test("R outcomes: −1R is a stop, +2R and +3R reach their targets, |R| < 0.1 is break-even", () => {
+  const trades = [t(-100, -1), t(-150, -1.5), t(-40, -0.4), t(2, 0.05), t(-2, -0.05), t(50, 0.5), t(100, 1), t(200, 2), t(300, 3), t(260, 2.6), t(0, null)];
+  const buckets = Object.fromEntries(s.rDistribution(trades).map(b => [b.key, b.count]));
+  assert.deepEqual(buckets, { stop: 2, "partial-loss": 1, breakeven: 2, "under-1": 1, "1-2": 1, "2-3": 2, "3-plus": 1 });
+  assert.equal(Object.values(buckets).reduce((a, b) => a + b, 0), 10, "every trade with R once; the one without R is left out");
 });
 
 test("drawdown is measured from balance + profit, a losing start included", () => {
@@ -132,6 +158,7 @@ test("drawdown is measured from balance + profit, a losing start included", () =
   assert.deepEqual(s.maxDrawdown(trades, 5000), { amount: -120, pct: -2.31 }, "−120 from the 5 200 peak");
   assert.deepEqual(s.maxDrawdown(trades.slice(0, 1), 5000), { amount: -100, pct: -2 }, "the old formula showed 0 % here");
   assert.deepEqual(s.maxDrawdown(trades), { amount: -120, pct: null }, "no balance: money only");
+  assert.equal(a.computeAdvancedStats(trades).maxDrawdownPct, null, "no balance: no made-up 0 %");
   // Order of closing, not of opening.
   const reordered = [t(-120, -1, { opened_at: "2026-10-01T00:00:00Z", closed_at: "2026-11-03T10:00:00Z" }), ...trades.slice(0, 2)];
   assert.equal(s.maxDrawdown(reordered, 5000).amount, -120);

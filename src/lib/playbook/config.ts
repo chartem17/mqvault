@@ -6,6 +6,7 @@
  */
 import { isValidTimeZone } from "../time/timezone";
 import { msg } from "../i18n/core";
+import { DEFAULT_BREAKEVEN_R } from "../journal/trade-outcome";
 
 export type TradingWindow = {
   id: string;
@@ -62,7 +63,7 @@ export const DEFAULT_PLAYBOOK: PlaybookConfig = {
   reducedRiskPct: 0.5,
   lossesToReduce: 3,
   winsToRestore: 2,
-  breakevenR: 0.1,
+  breakevenR: DEFAULT_BREAKEVEN_R,
   maxRiskPct: 2,
   minRR: 2,
   riskTolerancePct: 0.15,

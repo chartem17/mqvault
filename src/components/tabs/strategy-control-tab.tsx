@@ -1,4 +1,5 @@
 "use client";
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { dialogSurface, DIALOG_BACKDROP } from "@/components/ui/dialog-styles";
 import { Button, Select } from "@/components/ui/primitives";
 import { DateTimeField } from "@/components/ui/date-time-field";
@@ -108,7 +109,8 @@ export function StrategyControlTab() {
     const news = tradeNews?.get(trade.id);
     return news ? { ...base, nearestHighNewsMinutes: news.nearestHighMinutes } : base;
   }), [filteredTrades, timezone, tradeNews]);
-  const analysis = useMemo(() => activeStrategy ? analyzeTrades(strategyTrades, activeStrategy, period, t) : null, [activeStrategy, strategyTrades, period, t]);
+  const breakevenR = useBreakevenR();
+  const analysis = useMemo(() => activeStrategy ? analyzeTrades(strategyTrades, activeStrategy, period, t, breakevenR) : null, [activeStrategy, strategyTrades, period, t, breakevenR]);
   const sortedFindings = useMemo(() => { if (!analysis) return []; const rank = { critical: 0, warning: 1, insufficient: 2, no_data: 3, ok: 4 }; return [...analysis.findings].sort((a, b) => rank[a.status] - rank[b.status]); }, [analysis]);
   const cost = useMemo(() => activeStrategy ? violationCost(strategyTrades, activeStrategy.rules, (ruleType, trades, params) => ruleEvaluators[ruleType]({ trades, params }).evidenceTrades) : null, [activeStrategy, strategyTrades]);
   const focusFindings = useMemo(() => sortedFindings.filter(finding => finding.status !== "ok"), [sortedFindings]);

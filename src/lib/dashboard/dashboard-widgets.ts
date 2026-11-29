@@ -21,7 +21,7 @@ export const WIDGETS: readonly WidgetMeta[] = [
   { key: "equity", title: msg("Equity curve"), description: msg("Equity curve by trade"), group: "charts", w: 8, h: 7, minW: 4, minH: 5, maxW: 12, maxH: 14 },
   { key: "calendar", title: msg("Trade calendar"), description: msg("Result by day of the month"), group: "charts", w: 4, h: 7, minW: 4, minH: 6, maxW: 8, maxH: 12 },
   { key: "drawdown", title: msg("Drawdowns"), description: msg("Drawdown episodes and recovery"), group: "charts", w: 7, h: 10, minW: 5, minH: 6, maxW: 12, maxH: 16 },
-  { key: "r_distribution", title: msg("R distribution"), description: msg("How many trades fall in each R range"), group: "charts", w: 5, h: 10, minW: 4, minH: 5, maxW: 12, maxH: 16 },
+  { key: "r_distribution", title: msg("R outcomes"), description: msg("Stops, break-even and wins by target reached"), group: "charts", w: 5, h: 10, minW: 4, minH: 5, maxW: 12, maxH: 16 },
   stat("best_trade", msg("Best trade"), msg("Largest single win")),
   stat("worst_trade", msg("Worst trade"), msg("Largest single loss")),
   stat("avg_win", msg("Avg win"), msg("Average win")),

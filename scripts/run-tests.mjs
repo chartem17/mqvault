@@ -36,6 +36,7 @@ const builds = [
   [["src/lib/journal/performance-breakdown.ts"], ".tmp-performance-breakdown-tests", dom],
   [["src/lib/journal/trade-review.ts", "src/lib/journal/trade-financials.ts"], ".tmp-trade-review-tests", [...dom, "--strict"]],
   [["src/lib/journal/trade-financials.ts", "src/lib/journal/trade-stats.ts", "src/lib/journal/advanced-stats.ts"], ".tmp-trade-financials-tests", [...dom, "--strict"]],
+  [["src/lib/journal/trade-outcome.ts", "src/lib/playbook/engine.ts"], ".tmp-trade-outcome-tests", [...dom, "--strict"]],
   [["src/lib/time/timezone.ts"], ".tmp-timezone-tests", [...dom, "--strict"]],
   [["src/lib/accounts/prop-rule-settings.ts", "src/lib/accounts/prop-rule-record.ts"], ".tmp-prop-rule-tests", [...dom, "--strict"]],
   [["src/lib/auth/request-guard.ts"], ".tmp-request-guard-tests", [...dom, "--strict"]],

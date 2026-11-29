@@ -1,3 +1,4 @@
+import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "../journal/trade-outcome";
 /**
  * News ↔ trades. Links every trade to the calendar releases of its currencies and splits trades into
  * "near red news" / "around red news" / "clear" for statistics, tags and the Strategy Control rule.
@@ -215,18 +216,18 @@ export type NewsStats = {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Win = net P&L > 0 (same as the news_impact_stats view). Only closed trades with a known net P&L count. */
-export function newsStats(trades: NewsTradeInput[]): NewsStats {
+/** Win / loss / break-even by the site-wide rule (ADR 0023). Only closed trades with a known net P&L count. */
+export function newsStats(trades: NewsTradeInput[], breakevenR: number = DEFAULT_BREAKEVEN_R): NewsStats {
   const counted = trades.filter(t => t.closed_at && toNum(t.net_pnl) !== null);
   const nets = counted.map(t => toNum(t.net_pnl) as number);
   const rs = counted.map(t => toNum(t.result_r)).filter((v): v is number => v !== null);
-  const wins = nets.filter(n => n > 0).length;
+  const outcomes = outcomeCounts(counted.map(t => ({ net_pnl: toNum(t.net_pnl), result_r: toNum(t.result_r) })), breakevenR);
   const total = nets.reduce((a, b) => a + b, 0);
   return {
     trades: counted.length,
-    wins,
-    losses: nets.filter(n => n < 0).length,
-    winRate: counted.length ? r2((100 * wins) / counted.length) : null,
+    wins: outcomes.wins,
+    losses: outcomes.losses,
+    winRate: outcomes.winRate,
     totalNet: r2(total),
     avgNet: counted.length ? r2(total / counted.length) : null,
     rCount: rs.length,

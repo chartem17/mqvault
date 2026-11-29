@@ -5,6 +5,7 @@
  */
 import { shiftDay, zonedParts, zonedWallTime } from "../time/timezone";
 import { minutesOf, type PlaybookConfig, type TradingWindow } from "./config";
+import { tradeOutcome } from "../journal/trade-outcome";
 
 /** The fields of a journal trade the playbook reads. Prices may come as strings from the API. */
 export type PlaybookTrade = {
@@ -32,15 +33,10 @@ export function toPrice(value: number | string | null | undefined): number | nul
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** R decides when known; otherwise the sign of net P&L. Break-even (|R| < config.breakevenR) is neutral. */
+/** Same rule as every statistic (ADR 0023): R decides when known, otherwise the sign of net P&L. */
 export function outcomeOf(trade: Pick<PlaybookTrade, "closed_at" | "result_r" | "net_pnl">, breakevenR: number): Outcome {
   if (!trade.closed_at) return "open";
-  if (typeof trade.result_r === "number" && Number.isFinite(trade.result_r)) {
-    if (Math.abs(trade.result_r) < breakevenR) return "breakeven";
-    return trade.result_r > 0 ? "win" : "loss";
-  }
-  if (typeof trade.net_pnl === "number" && Number.isFinite(trade.net_pnl)) return trade.net_pnl > 0 ? "win" : trade.net_pnl < 0 ? "loss" : "breakeven";
-  return "open";
+  return tradeOutcome(trade, breakevenR) ?? "open";
 }
 
 const isoWeekday = (day: string) => { const d = new Date(`${day}T00:00:00Z`).getUTCDay(); return d === 0 ? 7 : d; };

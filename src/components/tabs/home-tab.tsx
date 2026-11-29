@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
+import { outcomeCounts } from "@/lib/journal/trade-outcome";
 import { useTrades } from "@/hooks/use-trades";
 import { useStrategies } from "@/hooks/use-strategies";
 import { useTimezone } from "@/components/providers/timezone-provider";
@@ -72,7 +74,8 @@ export function HomeTab() {
     return Number.isFinite(minutes) && minutes > 0 ? minutes : null;
   }, [activeStrategy]);
   const redNews = useRedNews(now, blackoutMinutes);
-  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, limits), [visibleTrades, timezone, now, limits]);
+  const breakevenR = useBreakevenR();
+  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, limits, breakevenR), [visibleTrades, timezone, now, limits, breakevenR]);
   const days = useMemo(() => lastDays(visibleTrades, timezone, 14, now), [visibleTrades, timezone, now]);
   const unmarked = useMemo(() => unmarkedTrades(visibleTrades), [visibleTrades]);
   const recentUnmarked = useMemo(() => [...unmarked].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 5), [unmarked]);
@@ -85,7 +88,7 @@ export function HomeTab() {
   const net = known.reduce((sum, trade) => sum + (trade.net_pnl as number), 0);
   const rs = visibleTrades.filter(trade => typeof trade.result_r === "number").map(trade => trade.result_r as number);
   const avgR = rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null;
-  const winRate = known.length ? known.filter(trade => (trade.net_pnl as number) > 0).length / known.length * 100 : null;
+  const winRate = outcomeCounts(visibleTrades, breakevenR).winRate;
   const room = activeAccount?.accountType === "prop" ? dailyLossRoom(activeAccount.initialBalance, activeAccount.dailyLossPercent ?? null, today.netPnl) : null;
   const scope = activeAccountId === "all" ? t("All selected accounts") : activeAccount?.name ?? t("Account");
   const todayKey = zonedParts(now, timezone).date;

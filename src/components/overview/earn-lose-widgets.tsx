@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { Segmented } from "@/components/ui/segmented";
 import { useMemo, useState } from "react";
 import { useTrades } from "@/hooks/use-trades";
@@ -27,7 +28,8 @@ export function EarnLoseWidget() {
   const { timezone } = useTimezone();
   const { t, intl } = useI18n();
   const [dimension, setDimension] = useState<BreakdownDimension>("symbol");
-  const rows = useMemo(() => breakdown(visibleTrades, dimension, timezone), [visibleTrades, dimension, timezone]);
+  const breakevenR = useBreakevenR();
+  const rows = useMemo(() => breakdown(visibleTrades, dimension, timezone, breakevenR), [visibleTrades, dimension, timezone, breakevenR]);
   const maxAbs = Math.max(...rows.map(row => Math.abs(row.totalR)), 0.01);
   const label = (key: string) => {
     if (dimension === "weekday") return weekdayName(Number(key), intl);

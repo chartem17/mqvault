@@ -1,6 +1,7 @@
 import { dayKey, shiftDay } from "../time/timezone";
 import { breakdown, type BreakdownRow } from "../journal/performance-breakdown";
 import { needsReview, type TradeReview } from "../journal/trade-review";
+import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "../journal/trade-outcome";
 
 /**
  * Weekly report: Monday–Sunday in the user's zone. A trade belongs to the week it was opened in.
@@ -40,7 +41,7 @@ function inWeek<T extends ReportTrade>(trades: readonly T[], start: string, time
   return trades.filter(trade => { const ms = Date.parse(trade.opened_at); if (!Number.isFinite(ms)) return false; const day = dayKey(ms, timezone); return day >= start && day <= end; });
 }
 
-export function totals(trades: readonly ReportTrade[]): WeekTotals {
+export function totals(trades: readonly ReportTrade[], breakevenR: number = DEFAULT_BREAKEVEN_R): WeekTotals {
   const withR = trades.filter(hasR), known = trades.filter(hasNet);
   const totalR = withR.reduce((sum, trade) => sum + (trade.result_r as number), 0);
   return {
@@ -48,7 +49,7 @@ export function totals(trades: readonly ReportTrade[]): WeekTotals {
     net: round(known.reduce((sum, trade) => sum + (trade.net_pnl as number), 0)),
     withR: withR.length, totalR: round(totalR),
     avgR: withR.length ? round(totalR / withR.length) : null,
-    winRate: known.length ? Math.round((known.filter(trade => (trade.net_pnl as number) > 0).length / known.length) * 1000) / 10 : null,
+    winRate: outcomeCounts(known, breakevenR).winRate,
   };
 }
 
@@ -59,13 +60,13 @@ export function latestWeekWithTrades(trades: readonly ReportTrade[], timezone: s
   return weekStart(latest ?? dayKey(now, timezone));
 }
 
-export function weeklyReport<T extends ReportTrade>(all: readonly T[], start: string, timezone: string): WeeklyReport<T> {
+export function weeklyReport<T extends ReportTrade>(all: readonly T[], start: string, timezone: string, breakevenR: number = DEFAULT_BREAKEVEN_R): WeeklyReport<T> {
   const monday = weekStart(start);
   const trades = inWeek(all, monday, timezone);
   const days = Array.from({ length: 7 }, (_, index) => {
     const day = shiftDay(monday, index);
     const list = trades.filter(trade => dayKey(Date.parse(trade.opened_at), timezone) === day);
-    const t = totals(list);
+    const t = totals(list, breakevenR);
     return { day, trades: t.trades, net: t.net, totalR: t.totalR, withR: t.withR };
   });
   const ranked = trades.filter(hasR).sort((a, b) => (b.result_r as number) - (a.result_r as number) || a.opened_at.localeCompare(b.opened_at));
@@ -83,11 +84,11 @@ export function weeklyReport<T extends ReportTrade>(all: readonly T[], start: st
 
   return {
     start: monday, end: shiftDay(monday, 6),
-    totals: totals(trades),
-    previous: totals(inWeek(all, shiftDay(monday, -7), timezone)),
+    totals: totals(trades, breakevenR),
+    previous: totals(inWeek(all, shiftDay(monday, -7), timezone), breakevenR),
     days, best, worst,
-    symbols: breakdown(trades, "symbol", timezone),
-    sessions: breakdown(trades, "session", timezone).sort((a, b) => b.totalR - a.totalR),
+    symbols: breakdown(trades, "symbol", timezone, breakevenR),
+    sessions: breakdown(trades, "session", timezone, breakevenR).sort((a, b) => b.totalR - a.totalR),
     discipline: {
       reviewed: trades.filter(trade => !needsReview(trade)).length,
       waiting: trades.filter(needsReview).length,

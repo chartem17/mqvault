@@ -85,7 +85,7 @@ test("medium-only exposure is tagged as medium", () => {
   assert.deepEqual(s.tags, ["news:medium", "news:opened_near"]);
 });
 
-test("stats: wins by net, only closed trades with net, R over known values", () => {
+test("stats: outcome by R when known (ADR 0023), only closed trades with net, R over known values", () => {
   const st = m.newsStats([
     trade("a", "EURUSD", 0, 10, 50, 2),
     trade("b", "EURUSD", 0, 10, -20, null),
@@ -93,7 +93,7 @@ test("stats: wins by net, only closed trades with net, R over known values", () 
     trade("open", "EURUSD", 0, null, 999, 9),
     trade("nonet", "EURUSD", 0, 10, null, 5),
   ]);
-  assert.deepEqual(st, { trades: 3, wins: 1, losses: 1, winRate: 33.33, totalNet: 30, avgNet: 10, rCount: 2, avgR: 0.95 });
+  assert.deepEqual(st, { trades: 3, wins: 1, losses: 2, winRate: 33.33, totalNet: 30, avgNet: 10, rCount: 2, avgR: 0.95 }, "c: net 0 but −0.1R is a loss, not break-even");
   assert.deepEqual(m.newsStats([]), { trades: 0, wins: 0, losses: 0, winRate: null, totalNet: 0, avgNet: null, rCount: 0, avgR: null });
 });
 

@@ -1,5 +1,6 @@
 import { msg, translate, type Vars } from "../i18n/core";
 import { ruleEvaluators, ruleLibrary } from "./rule-library";
+import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "../journal/trade-outcome";
 import type {
   RuleFinding,
   StrategyAnalysis,
@@ -89,6 +90,8 @@ export function analyzeTrades(
   period: { start: string; end: string },
   /** UI translator; English when omitted. Rule titles are translated too. */
   tr: Translate = english,
+  /** Break-even threshold, |R| below it is neither a win nor a loss (ADR 0023). */
+  breakevenR: number = DEFAULT_BREAKEVEN_R,
 ): StrategyAnalysis {
   const knownRTrades = trades.filter((t) => typeof t.resultR === "number");
   const knownRiskTrades = trades.filter((t) => typeof t.riskPct === "number");
@@ -101,10 +104,8 @@ export function analyzeTrades(
     ? round(knownRTrades.reduce((sum, t) => sum + (t.resultR as number), 0))
     : null;
 
-  // Win rate by net, as in the journal (owner decision 2026-11-20): every closed trade with a known net counts,
-  // including those without R. R > 0 and net > 0 always agree in sign; only the denominator differs.
-  const netTrades = trades.filter((t) => t.closedAt && typeof t.netPnl === "number" && Number.isFinite(t.netPnl));
-  const wins = netTrades.filter((t) => (t.netPnl as number) > 0).length;
+  // Win rate by the site-wide rule (ADR 0023): wins / (wins + losses), break-even trades are neither.
+  const outcomes = outcomeCounts(trades.filter((t) => t.closedAt).map((t) => ({ net_pnl: t.netPnl ?? null, result_r: t.resultR ?? null })), breakevenR);
 
   const averageRisk = knownRiskTrades.length
     ? round(
@@ -198,9 +199,7 @@ export function analyzeTrades(
     checkedTrades: checkedTrades.length,
     cleanTrades: cleanTrades.length,
     compliance,
-    winRate: netTrades.length
-      ? round((wins / netTrades.length) * 100, 1)
-      : null,
+    winRate: outcomes.winRate,
     totalR,
     averageR:
       knownRTrades.length && totalR !== null
