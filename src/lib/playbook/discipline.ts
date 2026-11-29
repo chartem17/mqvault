@@ -99,7 +99,8 @@ export function assessTrades(trades: readonly DisciplineTrade[], plans: readonly
     const plan = planId ? planById.get(planId) ?? null : null;
     if (!plan) add(trade.id, "no_plan");
     if (!inEntryWindow(trade.opened_at, config)) add(trade.id, "outside_window");
-    const entry = toPrice(trade.entry_price), stop = toPrice(trade.stop_loss), take = toPrice(trade.take_profit);
+    // R:R at entry: the initial stop, not the last one (a stop moved to break-even or trailed would hide or fake a low R:R).
+    const entry = toPrice(trade.entry_price), stop = toPrice(trade.initial_stop_loss) ?? toPrice(trade.stop_loss), take = toPrice(trade.take_profit);
     const rr = planRR(trade.direction, entry, stop, take);
     if (rr !== null && rr < config.minRR && !(plan && take === null)) add(trade.id, "low_rr");
     const exception = plan?.risk_exception && plan.risk_exception !== "none" ? plan.risk_exception : trade.discipline?.exception ?? null;

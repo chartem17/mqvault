@@ -17,6 +17,8 @@ export type PlaybookTrade = {
   closed_at?: string | null;
   entry_price?: number | string | null;
   stop_loss?: number | string | null;
+  /** Stop at entry; `stop_loss` is the last one (moved to break-even, trailed). */
+  initial_stop_loss?: number | string | null;
   take_profit?: number | string | null;
   risk_percent?: number | null;
   result_r?: number | null;

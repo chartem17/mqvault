@@ -146,3 +146,14 @@ test("discipline periods: Kyiv week and month", () => {
   assert.equal(new Date(month.from).toISOString(), kyiv("2026-11-01", "00:00"));
   assert.equal(new Date(month.to).toISOString(), kyiv("2026-12-01", "00:00"));
 });
+
+test("R:R at entry uses the initial stop: a stop moved to break-even neither hides nor fakes a low R:R", () => {
+  // Entry 1.1000, initial stop 1.0990 (10 pips), target 1.1015 (15 pips) → 1.5R, below the 2R minimum.
+  const movedToBe = trade({ entry_price: "1.1000", initial_stop_loss: "1.0990", stop_loss: "1.1000", take_profit: "1.1015" });
+  // Same entry, initial stop 1.0990, target 1.1030 → 3R; the stop was later tightened to 1.0998.
+  const tightened = trade({ entry_price: "1.1000", initial_stop_loss: "1.0990", stop_loss: "1.0998", take_profit: "1.1030" });
+  const trades = [movedToBe, tightened];
+  const assessed = assessTrades(trades, [], matchPlans([], trades, cfg), cfg);
+  assert.ok(assessed.get(movedToBe.id).violations.some(v => v.code === "low_rr"), "1.5R at entry is flagged though the last stop is at entry");
+  assert.ok(!assessed.get(tightened.id).violations.some(v => v.code === "low_rr"));
+});

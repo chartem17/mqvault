@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MISSING_TABLE = "42P01";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const unavailable = () => json({ error: "Trade plans are not available yet", available: false }, 503);
-const TRADE_FIELDS = "id, account_id, symbol, direction, opened_at, closed_at, entry_price, stop_loss, take_profit, risk_percent, result_r, net_pnl";
+const TRADE_FIELDS = "id, account_id, symbol, direction, opened_at, closed_at, entry_price, stop_loss, initial_stop_loss, take_profit, risk_percent, result_r, net_pnl";
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   const text = await request.text();
