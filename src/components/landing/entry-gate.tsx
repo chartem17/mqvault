@@ -47,12 +47,17 @@ export function EntryGate() {
     setTaken(current => [...current, { r: list[own % list.length], onPlan }]);
   }
 
-  // Equity line in a 300×110 box, scaled to what has been taken so far.
-  const values = curve.map(point => point.total);
+  // Before the first click: the two outcomes of the same ten weeks, drawn once — by the rules and on impulse.
+  const ghost = taken.length === 0;
+  const cumulative = (list: number[]) => list.slice(0, MAX_POINTS).reduce<number[]>((acc, r) => [...acc, acc[acc.length - 1] + r], [0]);
+  const rules = cumulative(ON_PLAN), impulse = cumulative([...OFF_PLAN, -1, 0.5]);
+  // Equity line in a 300×110 box, scaled to what has been taken so far (or to both ghost lines).
+  const values = ghost ? [...rules, ...impulse] : curve.map(point => point.total);
   const min = Math.min(-2, ...values), max = Math.max(2, ...values);
   const x = (i: number) => 8 + (i * 284) / MAX_POINTS;
   const y = (v: number) => 100 - ((v - min) / (max - min)) * 90;
-  const path = curve.map((point, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(point.total).toFixed(1)}`).join(" ");
+  const line = (totals: number[]) => totals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const path = line(curve.map(point => point.total));
 
   return <div className="relative rounded-[28px] border border-border bg-card/90 p-5 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] backdrop-blur sm:p-6">
     {/* The trade about to be taken */}
@@ -92,14 +97,17 @@ export function EntryGate() {
         <span>{taken.length ? t("{planned} of {count} trades on plan", { planned: String(planned), count: String(taken.length) }) : t("Tick the rules and take a few trades")}</span>
         <span className={`text-base font-semibold tabular-nums ${total > 0 ? "text-green" : total < 0 ? "text-red" : "text-foreground"}`}>{total > 0 ? "+" : ""}{total.toFixed(2)}R</span>
       </div>
-      <svg viewBox="0 0 300 110" className="mt-2 h-28 w-full" role="img" aria-label={t("Equity in R after each trade")}>
+      <svg viewBox="0 0 300 110" className="mt-2 h-auto w-full" role="img" aria-label={t("Equity in R after each trade")}>
         <line x1="8" x2="292" y1={y(0)} y2={y(0)} stroke="currentColor" className="text-border" strokeDasharray="3 4" />
-        <path d={path} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {ghost ? <>
+          <path className="lp-draw" pathLength={1} d={line(rules)} fill="none" stroke="var(--color-green)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+          <path className="lp-draw" pathLength={1} d={line(impulse)} fill="none" stroke="var(--color-red)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" opacity="0.85" />
+        </> : <path d={path} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
         {curve.slice(1).map((point, i) => <circle key={i} className="lp-dot" cx={x(i + 1)} cy={y(point.total)} r="4.5" fill={point.onPlan ? "var(--color-green)" : "var(--color-red)"} />)}
       </svg>
       <div className="flex gap-4 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-green" aria-hidden="true" />{t("on plan")}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red" aria-hidden="true" />{t("off plan")}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-green" aria-hidden="true" />{ghost ? t("by the rules {r}", { r: `+${rules[rules.length - 1].toFixed(1)}R` }) : t("on plan")}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red" aria-hidden="true" />{ghost ? t("on impulse {r}", { r: `${impulse[impulse.length - 1].toFixed(1)}R` }) : t("off plan")}</span>
       </div>
     </div>
   </div>;

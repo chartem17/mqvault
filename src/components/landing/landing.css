@@ -39,3 +39,23 @@
   .lp-stamp, .lp-dot { animation: none; }
   .lp-bar { transition: none; transform: none; }
 }
+
+/* Lines that draw themselves: path with pathLength="1". `lp-draw` on mount, `lp-draw-seen` when the block is seen. */
+.lp-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: lp-draw 1.6s cubic-bezier(.4, 0, .2, 1) forwards; }
+.lp-draw-seen { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.lp-seen .lp-draw-seen { animation: lp-draw 1.8s 200ms cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes lp-draw { to { stroke-dashoffset: 0; } }
+.lp-fade-in { opacity: 0; animation: lp-fade 600ms 1.4s ease-out forwards; }
+@keyframes lp-fade { to { opacity: 1; } }
+
+/* Tape of recent trades under the hero. */
+.lp-tape { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.lp-tape-track { display: flex; width: max-content; animation: lp-tape 48s linear infinite; }
+.lp-tape:hover .lp-tape-track { animation-play-state: paused; }
+@keyframes lp-tape { to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-draw, .lp-seen .lp-draw-seen { animation: none; stroke-dashoffset: 0; }
+  .lp-fade-in { animation: none; opacity: 1; }
+  .lp-tape-track { animation: none; }
+}

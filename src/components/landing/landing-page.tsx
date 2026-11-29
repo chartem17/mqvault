@@ -19,18 +19,36 @@ const quietCta = "inline-flex min-h-12 items-center justify-center rounded-2xl b
 /** Adds `lp-seen` once the block scrolls into view: the one orchestrated reveal below the hero. */
 function useSeen<T extends Element>() {
   const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { node.classList.add("lp-seen"); observer.disconnect(); } }, { threshold: 0.35 });
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { node.classList.add("lp-seen"); setSeen(true); observer.disconnect(); } }, { threshold: 0.3 });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  return ref;
+  return { ref, seen };
+}
+
+/** Counts from 0 to `to` once `run` turns true (instantly with reduced motion). */
+function useCountUp(to: number, run: boolean, ms = 1400) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!run) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setValue(to); return; }
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const p = Math.min(1, (now - start) / ms);
+      setValue(to * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [to, run, ms]);
+  return value;
 }
 
 function Section({ id, title, lead, children, aside }: { id: string; title: string; lead: string; children: ReactNode; aside?: ReactNode }) {
-  return <section id={id} aria-labelledby={`${id}-title`} className={`${WRAP} scroll-mt-16 grid items-center gap-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16`}>
+  return <section id={id} aria-labelledby={`${id}-title`} className={`${WRAP} scroll-mt-16 grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14`}>
     <div className="max-w-xl">
       <h2 id={`${id}-title`} className="lp-display m-0 text-3xl sm:text-[2.6rem]">{title}</h2>
       <p className="lp-body mt-5 text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">{lead}</p>
@@ -41,6 +59,14 @@ function Section({ id, title, lead, children, aside }: { id: string; title: stri
 }
 
 /* ---------- Numbers: R outcomes ---------- */
+// Cumulative R of the 100 example trades (same mix as the bars), as one SVG path in a 400×90 box.
+const EQUITY_PATH = (() => {
+  const pattern = [2.4, -1, -1, 1.6, -1, 0.05, 2.8, -1, -0.4, 1.2, -1, 2.2, -1, 0.6, 3.4, -1, -1, 0.02, 1.8, -1];
+  let sum = 0;
+  const points = Array.from({ length: 100 }, (_, i) => (sum += pattern[i % pattern.length]));
+  const min = Math.min(0, ...points), max = Math.max(...points);
+  return points.map((v, i) => `${i ? "L" : "M"}${((i / 99) * 400).toFixed(1)},${(84 - ((v - min) / (max - min)) * 76).toFixed(1)}`).join(" ");
+})();
 const OUTCOMES = [
   { label: "−1R", value: 31, tone: "var(--color-red)", note: msg("Full stop") },
   { label: "<0", value: 9, tone: "color-mix(in oklab, var(--color-red) 55%, transparent)", note: msg("Cut early") },
@@ -52,14 +78,23 @@ const OUTCOMES = [
 ];
 function NumbersDemo() {
   const { t } = useI18n();
-  const ref = useSeen<HTMLDivElement>();
+  const { ref, seen } = useSeen<HTMLDivElement>();
+  const rate = useCountUp(48, seen);
   const max = Math.max(...OUTCOMES.map(item => item.value));
   return <div ref={ref} className="rounded-[28px] border border-border bg-card/80 p-5 sm:p-7">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><div className="text-sm text-muted-foreground">{t("Win rate")}</div><div className="lp-display text-5xl text-foreground sm:text-6xl">48%</div></div>
+      <div><div className="text-sm text-muted-foreground">{t("Win rate")}</div><div className="lp-display text-5xl tabular-nums text-foreground sm:text-6xl">{Math.round(rate)}%</div></div>
       <div className="text-sm leading-6 text-muted-foreground tabular-nums sm:text-right">{t("48 wins ÷ (48 + 40 losses)")}<br />{t("12% of trades closed at break-even")}<br /><span className="text-green">{t("Expectancy +0.41R per trade")}</span></div>
     </div>
-    <div className="mt-8 flex h-48 items-end gap-2 sm:gap-3" role="img" aria-label={t("R outcomes of 100 example trades")}>
+    <div className="relative mt-6">
+    <span className={`absolute right-0 top-0 text-sm font-semibold text-green transition-opacity duration-700 ${seen ? "opacity-100" : "opacity-0"}`} style={{ transitionDelay: "1.6s" }}>+41R</span>
+    <svg viewBox="0 0 400 90" preserveAspectRatio="none" className="h-20 w-full" role="img" aria-label={t("Equity in R over the same 100 trades")}>
+      <defs><linearGradient id="lp-eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.35" /><stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" /></linearGradient></defs>
+      <path className="lp-draw-seen" pathLength={1} d={EQUITY_PATH} fill="none" stroke="var(--color-primary)" strokeWidth="2.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path className={`transition-opacity duration-1000 ${seen ? "opacity-100" : "opacity-0"}`} style={{ transitionDelay: "1.2s" }} d={`${EQUITY_PATH} L400,90 L0,90 Z`} fill="url(#lp-eq)" />
+    </svg>
+    </div>
+    <div className="mt-6 flex h-44 items-end gap-2 sm:gap-3" role="img" aria-label={t("R outcomes of 100 example trades")}>
       {OUTCOMES.map((item, i) => <div key={item.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
         <span className="text-xs tabular-nums text-muted-foreground">{item.value}</span>
         <div className="lp-bar w-full rounded-t-lg" style={{ height: `${(item.value / max) * 100}%`, background: item.tone, transitionDelay: `${i * 70}ms` }} />
@@ -67,6 +102,25 @@ function NumbersDemo() {
       </div>)}
     </div>
     <p className="mt-4 text-xs text-muted-foreground">{t("100 example trades. A third end at a full stop, and the system still earns: the winners reach 2–3R.")}</p>
+  </div>;
+}
+
+/* ---------- Tape of example trades under the hero ---------- */
+const TAPE = [
+  ["EURUSD", 2.4, true], ["XAUUSD", -1, true], ["GBPUSD", -1.3, false], ["US30", 1.9, true], ["GER40", 0.04, true], ["XAUUSD", 3.1, true],
+  ["NAS100", -1.6, false], ["EURUSD", -1, true], ["USDJPY", 2.2, true], ["GBPJPY", -1, false], ["EURUSD", 2.6, true], ["XAGUSD", 0.6, false],
+] as const;
+function TradeTape() {
+  const { t } = useI18n();
+  const item = ([symbol, r, plan]: typeof TAPE[number], key: string) => <span key={key} className="mx-2 inline-flex items-center gap-2.5 whitespace-nowrap rounded-full border border-border bg-card/70 px-4 py-2 text-sm">
+    <span className="font-semibold">{symbol}</span>
+    <span className={`tabular-nums ${r >= 0.1 ? "text-green" : r <= -0.1 ? "text-red" : "text-muted-foreground"}`}>{r > 0 ? "+" : ""}{r.toFixed(2)}R</span>
+    <span className={`h-1.5 w-1.5 rounded-full ${plan ? "bg-green" : "bg-red"}`} aria-hidden="true" />
+    <span className="text-xs text-muted-foreground">{plan ? t("on plan") : t("off plan")}</span>
+  </span>;
+  // The list twice in a row: the track moves by half its width and loops seamlessly.
+  return <div className="lp-tape overflow-hidden border-y border-border/60 py-4" aria-hidden="true">
+    <div className="lp-tape-track">{TAPE.map((row, i) => item(row, `a${i}`))}{TAPE.map((row, i) => item(row, `b${i}`))}</div>
   </div>;
 }
 
@@ -93,7 +147,7 @@ function JournalDemo() {
         </button>
         {expanded && <div className="grid gap-4 px-5 pb-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="lp-grain h-32 rounded-xl border border-border bg-background/60" aria-hidden="true">
-            <svg viewBox="0 0 200 100" className="h-full w-full"><polyline points="0,70 25,62 45,75 70,40 90,48 110,30 135,52 160,35 200,20" fill="none" stroke="var(--color-primary)" strokeWidth="2" /><line x1="0" x2="200" y1="58" y2="58" stroke="var(--color-red)" strokeDasharray="4 4" strokeWidth="1" /></svg>
+            <svg viewBox="0 0 200 100" className="h-full w-full"><polyline className="lp-draw" pathLength={1} points="0,70 25,62 45,75 70,40 90,48 110,30 135,52 160,35 200,20" fill="none" stroke="var(--color-primary)" strokeWidth="2" /><line x1="0" x2="200" y1="58" y2="58" stroke="var(--color-red)" strokeDasharray="4 4" strokeWidth="1" /></svg>
           </div>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t("Setup")}</dt><dd className="m-0">{t(trade.setup)}</dd>
@@ -110,7 +164,20 @@ function JournalDemo() {
 /* ---------- Prop: drag today's result, watch the room ---------- */
 function PropDemo() {
   const { t } = useI18n();
-  const [today, setToday] = useState(-1.2);
+  const [today, setToday] = useState(0.8);
+  const [touched, setTouched] = useState(false);
+  const { ref, seen } = useSeen<HTMLDivElement>();
+  // When the block is first seen, the day slides from a good start into a −2.6% day by itself: the limits react.
+  useEffect(() => {
+    if (!seen || touched || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const p = Math.min(1, (now - start) / 2200);
+      setToday(Number((0.8 - 3.4 * (1 - Math.pow(1 - p, 3))).toFixed(1)));
+      if (p < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [seen, touched]);
   const start = 10_000, startOfDay = 10_240, dailyLimit = 0.04 * startOfDay, floor = start * 0.92;
   const todayMoney = (today / 100) * startOfDay;
   const balance = startOfDay + todayMoney;
@@ -123,15 +190,15 @@ function PropDemo() {
     { label: t("Daily loss 4% of the start-of-day balance"), value: dailyRoom <= 0 ? t("limit hit") : t("{amount} of room", { amount: money(dailyRoom) }), pct: Math.max(0, (dailyRoom / dailyLimit) * 100), color: dailyRoom / dailyLimit < 0.35 ? "var(--color-red)" : "var(--color-gold)" },
     { label: t("Max loss 8% (static)"), value: t("{amount} of room", { amount: money(maxRoom) }), pct: Math.max(0, (maxRoom / (start - floor)) * 100), color: "var(--color-primary)" },
   ];
-  return <div className="rounded-[28px] border border-border bg-card/80 p-5 sm:p-7">
+  return <div ref={ref} className="rounded-[28px] border border-border bg-card/80 p-5 sm:p-7">
     <div className="flex items-baseline justify-between text-sm"><span className="text-muted-foreground">{t("10 000$ challenge · balance")}</span><span className="lp-display text-2xl tabular-nums">{money(balance)}</span></div>
     <div className="mt-6 space-y-5">{rows.map(row => <div key={row.label}>
       <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{row.label}</span><span className="tabular-nums">{row.value}</span></div>
-      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${row.pct}%`, background: row.color }} /></div>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${row.pct}%`, background: row.color }} /></div>
     </div>)}</div>
     <label className="mt-8 block text-sm">
       <span className="flex justify-between"><span className="text-muted-foreground">{t("Today's result — drag it")}</span><span className={`tabular-nums font-semibold ${today >= 0 ? "text-green" : "text-red"}`}>{today > 0 ? "+" : ""}{today.toFixed(1)}%</span></span>
-      <input type="range" min={-5} max={3} step={0.1} value={today} onChange={event => setToday(Number(event.target.value))} className="mt-3 w-full accent-[var(--color-primary)]" />
+      <input type="range" min={-5} max={3} step={0.1} value={today} onChange={event => { setTouched(true); setToday(Number(event.target.value)); }} className="mt-3 w-full accent-[var(--color-primary)]" />
     </label>
   </div>;
 }
@@ -144,7 +211,7 @@ function WaysIn() {
     { icon: FileSpreadsheet, title: t("CSV from the broker"), text: t("Export the history, drop the file. Trades already in the journal are skipped.") },
     { icon: PenLine, title: t("By hand"), text: t("Entry in your broker's clock, stop, target — risk and R are counted for you.") },
   ];
-  return <section aria-labelledby="ways-title" className={`${WRAP} py-20 sm:py-28`}>
+  return <section aria-labelledby="ways-title" className={`${WRAP} py-12 sm:py-16`}>
     <h2 id="ways-title" className="lp-display m-0 max-w-3xl text-3xl sm:text-[2.6rem]">{t("Your trades get in without retyping")}</h2>
     <div className="mt-12 grid gap-px overflow-hidden rounded-[28px] border border-border bg-border md:grid-cols-3">
       {ways.map(way => <div key={way.title} className="bg-card/90 p-6 sm:p-8">
@@ -161,7 +228,7 @@ function Pricing({ cta }: { cta: { href: string; label: string } }) {
   const { t } = useI18n();
   const core = [t("Journal, reviews, screenshots"), t("Full statistics in R"), t("Playbook and daily limits"), t("Prop progress"), t("Up to 2 accounts")];
   const pro = [t("Everything in Core"), t("MT5 Bridge: automatic sync"), t("Unlimited accounts"), t("News impact on your trades"), t("Telegram bot"), t("Early access to Edge Lab")];
-  return <section id="pricing" aria-labelledby="pricing-title" className={`${WRAP} scroll-mt-16 py-20 sm:py-28`}>
+  return <section id="pricing" aria-labelledby="pricing-title" className={`${WRAP} scroll-mt-16 py-12 sm:py-16`}>
     <h2 id="pricing-title" className="lp-display m-0 text-3xl sm:text-[2.6rem]">{t("30 days of Pro free. Then pick a plan.")}</h2>
     <p className="lp-body mt-5 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">{t("No card to start. When the trial ends nothing is deleted: your journal stays readable and exportable.")}</p>
     <div className="mt-12 grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -196,7 +263,7 @@ const FAQ = [
 ];
 function Faq() {
   const { t } = useI18n();
-  return <section aria-labelledby="faq-title" className={`${WRAP} grid gap-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16`}>
+  return <section aria-labelledby="faq-title" className={`${WRAP} grid gap-10 py-12 sm:py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16`}>
     <h2 id="faq-title" className="lp-display m-0 text-3xl sm:text-[2.6rem]">{t("Questions traders ask first")}</h2>
     <div className="divide-y divide-border border-y border-border">{FAQ.map(item => <details key={item.q} className="group py-1">
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-base font-medium [&::-webkit-details-marker]:hidden">{t(item.q)}<ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
@@ -225,7 +292,7 @@ export function LandingPage() {
 
     <main>
       {/* Hero: the claim on the left, the gate that proves it on the right */}
-      <section aria-labelledby="hero-title" className={`${WRAP} grid items-center gap-12 pb-16 pt-14 sm:pt-20 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-14 lg:pb-28 lg:pt-24`}>
+      <section aria-labelledby="hero-title" className={`${WRAP} grid items-center gap-12 pb-14 pt-12 sm:pt-16 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-14 lg:pb-16 lg:pt-20`}>
         <div>
           <h1 id="hero-title" className="lp-display m-0 text-[2.4rem] sm:text-5xl xl:text-[4.2rem]">
             <span className="lp-strike">{t("Just one more trade.")}</span><br />{t("Trade by your rules.")}
@@ -237,7 +304,7 @@ export function LandingPage() {
         <EntryGate />
       </section>
 
-      <div className="border-t border-border/60" />
+      <TradeTape />
       <Section id="numbers" title={t("Numbers that don't flatter you")} lead={t("Everything is counted in R from the initial stop. Break-even is its own result, not a hidden win. You see where your trades really end — and whether the system pays.")}>
         <NumbersDemo />
       </Section>
