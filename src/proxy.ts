@@ -63,6 +63,12 @@ async function handle(request: NextRequest, nonce: string, csp: string): Promise
     if (session && PUBLIC_PAGES.has(pathname)) return finish(NextResponse.redirect(new URL("/", request.url)));
     return finish(NextResponse.next({ request: forwarded() }));
   }
+  // A signed-out visitor on the root sees the landing page at the same address; signed in, "/" is the workspace.
+  if (!session && pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
+    const landing = request.nextUrl.clone();
+    landing.pathname = "/landing";
+    return finish(NextResponse.rewrite(landing, { request: forwarded() }));
+  }
   if (!session) {
     const denied = unauthenticatedResponse(request);
     return finish(new NextResponse(denied.body, { status: denied.status, headers: denied.headers }));

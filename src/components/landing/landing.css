@@ -1,0 +1,41 @@
+/* Landing page (public). One loud element — the entry gate in the hero; the rest stays quiet. */
+.lp-display {
+  font-family: var(--font-home-display), var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.lp-body { font-family: var(--font-ui), system-ui, sans-serif; }
+
+/* Hero headline: the words of the rule appear struck through, then the rule wins. */
+.lp-strike {
+  color: var(--color-muted-foreground);
+  background: linear-gradient(var(--color-red), var(--color-red)) no-repeat 0 56% / 0% 0.08em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  animation: lp-strike 700ms 500ms cubic-bezier(.7, 0, .2, 1) forwards;
+}
+@keyframes lp-strike { to { background-size: 100% 0.08em; } }
+
+/* Verdict stamp of the gate: lands once each time the verdict changes (keyed in React). */
+.lp-stamp { animation: lp-stamp 380ms cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes lp-stamp { from { transform: scale(1.35) rotate(-4deg); opacity: 0; } to { transform: scale(1) rotate(-2deg); opacity: 1; } }
+
+/* A new point on the gate's equity line. */
+.lp-dot { animation: lp-dot 420ms ease-out both; transform-box: fill-box; transform-origin: center; }
+@keyframes lp-dot { from { transform: scale(0); } 60% { transform: scale(1.6); } to { transform: scale(1); } }
+
+/* R outcome bars grow once when the section scrolls into view (class set by an observer). */
+.lp-bar { transform: scaleY(0); transform-origin: bottom; transition: transform 900ms cubic-bezier(.2, .8, .2, 1); }
+.lp-seen .lp-bar { transform: scaleY(1); }
+
+.lp-grain {
+  background-image: radial-gradient(circle at 1px 1px, rgb(var(--ink) / 0.07) 1px, transparent 0);
+  background-size: 14px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-strike { animation: none; background-size: 100% 0.08em; }
+  .lp-stamp, .lp-dot { animation: none; }
+  .lp-bar { transition: none; transform: none; }
+}

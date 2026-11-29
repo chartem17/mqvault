@@ -8,10 +8,10 @@ import { isDeviceSignedPath } from "../bridge/signature";
 /** Pages a signed-out visitor may open. Signed-in visitors are sent to the app instead. */
 export const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password"]);
 /**
- * Information anyone may read, signed in or not, without being sent anywhere: legal texts (linked from the
- * sign-up form) and the "service unavailable" page.
+ * Information anyone may read, signed in or not, without being sent anywhere: the landing page, legal texts
+ * (linked from the sign-up form) and the "service unavailable" page.
  */
-export const PUBLIC_INFO_PAGES = new Set(["/terms", "/privacy", "/cookies", "/risk-disclosure", "/unavailable"]);
+export const PUBLIC_INFO_PAGES = new Set(["/landing", "/terms", "/privacy", "/cookies", "/risk-disclosure", "/unavailable"]);
 /** Sign-in endpoints: POST, same-origin JSON, no session yet. */
 export const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/signup", "/api/auth/reset", "/api/auth/logout", "/api/auth/verify", "/api/auth/resend"]);
 /** GET handlers that finish an e-mail link or OAuth round trip and create the session themselves. */
