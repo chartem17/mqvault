@@ -18,7 +18,7 @@ input ENUM_CALENDAR_EVENT_IMPORTANCE InpMinImportance = CALENDAR_IMPORTANCE_MODE
 input bool   InpIncludeHolidays = true;                               // Include bank holidays
 input int    InpBackfillDays    = 7;                                  // On start: re-send past days
 input int    InpDaysAhead       = 14;                                 // On start: and days ahead
-input int    InpPollSeconds     = 60;                                 // Check for changes every N seconds
+input int    InpPollSeconds     = 10;                                 // Check for changes every N seconds (min 10; sends only when something changed)
 input int    InpBatchRows       = 300;                                // Rows per request
 
 ulong    g_changeId     = 0;
