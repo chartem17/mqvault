@@ -29,6 +29,7 @@ const EXEMPT = {
   "api/visit/route.ts": { reason: "signed-out landing visits: allow-listed event names and paths only, forwarded under a hashed random per-page id (ADR 0026)", proof: /VISIT_EVENTS\.has\(/ },
   "api/waitlist/route.ts": { reason: "public early-access form: rate-limited per IP, stores only the e-mail, service key writes to waitlist only", proof: /rateLimited\(WAITLIST_PER_IP/ },
   "api/billing/founding/route.ts": { reason: "public count of founding places left, nothing personal", proof: /select\("user_id", \{ count: "exact", head: true \}\)\.eq\("founding", true\)/ },
+  "api/economic-calendar/feed/route.ts": { reason: "read-only bearer token for the owner's bot (ADR 0029)", proof: /safeEqual\(/ },
   "api/mt5/health/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },
   "api/mt5/history/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },
   "api/mt5/positions/route.ts": { reason: "retired, static answer", proof: /retiredMt5Response\(/ },
