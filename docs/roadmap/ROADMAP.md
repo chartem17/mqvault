@@ -170,7 +170,10 @@
   - [ ] P&L до/після релізу, MFE/MAE — потребують цін.
 - [x] Крок 6a. Синхронізація нових actual з MT5 на ПК власника ([ADR 0015](../decisions/0015-calendar-sync-from-owner-mt5.md), інструкція — [runbooks/calendar-sync.md](../runbooks/calendar-sync.md)): EA `tools/mt5/MQVault_CalendarSync.mq5` (догрузка −7…+14 днів під час запуску, далі щохвилини лише зміни), `POST /api/economic-calendar/sync` з токеном `CALENDAR_SYNC_TOKEN`, нормалізація на сервері = `clean_calendar.py` (0 розбіжностей на 50 105 рядках; симуляція догрузки на копії БД — 325/325 без змін). Forex Factory відкинуто: у фіді немає actual.
   - [ ] Власнику: токен у Vercel + redeploy, компіляція й запуск EA (MetaEditor тут недоступний — компіляцію перевіряє власник), дозвіл WebRequest. Працює на production після merge.
-- [ ] Крок 6b (пізніше). EA на VPS, Telegram-алерти, шар провайдерів із fallback.
+- [ ] Крок 6b — [ADR 0023](../decisions/0023-macro-bot-and-server-mt5.md) (2026-11-30): MT5 з роботом на сервері Oracle поруч із Telegram-ботом власника; бот читає календар з MQVault.
+  - [x] Код MQVault: `GET /api/economic-calendar/feed` (окремий токен лише для читання, курсор змін), робот перевіряє зміни кожні 10 с; інструкції [mt5-on-oracle](../runbooks/mt5-on-oracle.md), [macro-bot-feed](../runbooks/macro-bot-feed.md).
+  - [ ] Власнику: `CALENDAR_FEED_TOKEN` у Vercel (Production) + redeploy; той самий — у `.env` бота.
+  - [ ] Сесія бота: MT5 на сервері за інструкцією; бот читає фід (FF — запасний). Календар зараз не оновлюється з 2026-11-08 (робот на ПК не запущений).
 
 ## Що лишилось — коротко (2026-11-07)
 
