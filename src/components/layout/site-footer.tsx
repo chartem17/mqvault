@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LEGAL_LINKS } from "@/lib/legal/documents";
 import { msg } from "@/lib/i18n/core";
+import { ConsentSettingsButton } from "@/components/consent/consent-banner";
 
 const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
   { title: msg("Product"), links: [
@@ -37,6 +38,6 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       {t("Trading involves a high risk of loss. Trade Vault is a journal and analysis tool, not a broker and not investment advice.")}{" "}
       <Link href="/risk-disclosure" className="underline underline-offset-2 hover:text-foreground">{t("Risk disclosure")}</Link>
     </p>
-    <p className="mx-auto mt-2 max-w-5xl text-xs text-muted-foreground">© {new Date().getUTCFullYear()} Trade Vault</p>
+    <p className="mx-auto mt-2 flex max-w-5xl flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>© {new Date().getUTCFullYear()} Trade Vault</span><ConsentSettingsButton /></p>
   </footer>;
 }

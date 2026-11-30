@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
   if (!analyticsEnabled()) return new NextResponse(null, { status: 204, headers: { "X-Analytics": "off" } });
-  const body = await request.json().catch(() => null) as { event?: unknown; properties?: unknown } | null;
+  const body = await request.json().catch(() => null) as { event?: unknown; properties?: unknown; session?: unknown } | null;
   if (!body || !isAnalyticsEvent(body.event) || !CLIENT_EVENTS.has(body.event)) return NextResponse.json({ error: "Unknown event" }, { status: 400 });
-  await capture(body.event, context.ownerId, body.properties);
+  await capture(body.event, context.ownerId, body.properties, body.session);
   return new NextResponse(null, { status: 204 });
 }
