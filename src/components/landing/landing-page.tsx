@@ -340,7 +340,9 @@ export function LandingPage({ signupOpen }: { signupOpen: boolean }) {
     const utm = new URLSearchParams(window.location.search).get("utm_source");
     let source = utm ? utm.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40) : "";
     if (!source && document.referrer) { try { const host = new URL(document.referrer).hostname.replace(/^www\./, ""); if (host !== window.location.hostname) source = host; } catch { /* no referrer */ } }
-    trackVisit("page_view", { path: window.location.pathname, source: source || "direct" });
+    // Always "/landing": signed-out visitors usually see it at "/", which is also the address of the signed-in
+    // workspace, so the real address would mix the two in the reports.
+    trackVisit("page_view", { path: "/landing", source: source || "direct" });
   }, []);
   return <div className="lp-body relative">
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur">
