@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { featureGuard } from "@/lib/billing/server";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
 import { newsCurrenciesForSymbol, newsImpactReport, summarizeTradesNews, NEWS_NEAR_MINUTES, NEWS_RULE_HORIZON_MINUTES, NEWS_WIDE_MINUTES, type NewsEventInput, type NewsTradeInput } from "@/lib/news/news-trades";
 
@@ -17,6 +19,8 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
 export async function GET(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await featureGuard(context, "newsImpact");
+  if (billing) return billing;
   // Closed beta: the calendar is licensed for the owner's private use (ADR 0013), so other users get
   // "not checked" (no coverage) — the same shape the client already handles when the calendar is empty.
   if (!context.isOwner) return json({ trades: [], coverage: null });
@@ -29,16 +33,17 @@ export async function GET(request: Request) {
   const to = params.get("to") ? new Date(params.get("to") as string) : null;
   if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) return json({ error: "Invalid date range" }, 400);
 
-  let tradesQuery = db
-    .from("journal_trades")
-    .select("id, account_id, symbol, base_asset, quote_asset, opened_at, closed_at, net_pnl, result_r")
-    .eq("user_id", ownerId)
-    .order("opened_at", { ascending: true })
-    .limit(20000);
-  if (accountId) tradesQuery = tradesQuery.eq("account_id", accountId);
-  if (from) tradesQuery = tradesQuery.gte("opened_at", from.toISOString());
-  if (to) tradesQuery = tradesQuery.lt("opened_at", to.toISOString());
-  const { data: tradeRows, error: tradesError } = await tradesQuery;
+  // Page by page: one request returns at most 1000 rows.
+  const { data: tradeRows, error: tradesError } = await fetchAllPages((start, end) => {
+    let tradesQuery = db
+      .from("journal_trades")
+      .select("id, account_id, symbol, base_asset, quote_asset, opened_at, closed_at, net_pnl, result_r")
+      .eq("user_id", ownerId);
+    if (accountId) tradesQuery = tradesQuery.eq("account_id", accountId);
+    if (from) tradesQuery = tradesQuery.gte("opened_at", from.toISOString());
+    if (to) tradesQuery = tradesQuery.lt("opened_at", to.toISOString());
+    return tradesQuery.order("opened_at", { ascending: true }).order("id", { ascending: true }).range(start, end);
+  }, { maxRows: 20000 });
   if (tradesError) return json({ error: "Failed to read trades" }, 500);
   const trades = (tradeRows ?? []) as (NewsTradeInput & { account_id: string })[];
 

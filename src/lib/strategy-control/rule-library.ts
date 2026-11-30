@@ -2,9 +2,11 @@ import { MARKET_INSTRUMENTS } from "../market/instruments";
 import { matchesSessionSelection, SESSION_RULE_OPTIONS } from "../time/session-selection";
 import type { RuleDefinition, RuleType, Trade } from "./types";
 import { msg } from "../i18n/core";
-import { overDailyLimit } from "./violation-cost";
+import { lossesBefore, overDailyLimit } from "./violation-cost";
+import { DEFAULT_BREAKEVEN_R } from "../journal/trade-outcome";
 
-type EvaluationInput = { trades: Trade[]; params: Record<string, unknown> };
+/** `breakevenR`: |R| below it is break-even, not a loss (ADR 0023); the Playbook threshold. */
+type EvaluationInput = { trades: Trade[]; params: Record<string, unknown>; breakevenR?: number };
 /**
  * `checkedTradeIds`: every trade the rule could actually check (had the data it needs), broken or not.
  * `violatedTradeIds`: every trade that broke it, including ones without a known R (left out of R averages).
@@ -21,9 +23,9 @@ function groupByDay(trades: Trade[]) { const map = new Map<string, Trade[]>(); t
  * Daily limits: only trades opened after the limit was reached break the rule; the first N trades of
  * that day were allowed and count as compliant. `violations` is the number of days over the limit.
  */
-function evaluateDailyLimit(ruleType: "max_trades_per_day" | "max_losses_per_day", trades: Trade[], limit: number) {
+function evaluateDailyLimit(ruleType: "max_trades_per_day" | "max_losses_per_day", trades: Trade[], limit: number, breakevenR = DEFAULT_BREAKEVEN_R) {
   // Every trade counts towards the daily limit; averages use only trades with a known R.
-  const over = overDailyLimit(ruleType, trades, limit);
+  const over = overDailyLimit(ruleType, trades, limit, breakevenR);
   const overIds = new Set(over.map(trade => trade.id));
   const days = new Set(over.map(trade => trade.date));
   const known = (trade: Trade) => typeof trade.resultR === "number";
@@ -31,7 +33,7 @@ function evaluateDailyLimit(ruleType: "max_trades_per_day" | "max_losses_per_day
   return result(days.size, over.filter(known), trades.filter(trade => known(trade) && !overIds.has(trade.id)), groupByDay(trades).size, trades, over);
 }
 function evaluateMaxTradesPerDay({ trades, params }: EvaluationInput) { return evaluateDailyLimit("max_trades_per_day", trades, Number(params.limit ?? 3)); }
-function evaluateMaxLossesPerDay({ trades, params }: EvaluationInput) { return evaluateDailyLimit("max_losses_per_day", trades, Number(params.limit ?? 2)); }
+function evaluateMaxLossesPerDay({ trades, params, breakevenR }: EvaluationInput) { return evaluateDailyLimit("max_losses_per_day", trades, Number(params.limit ?? 2), breakevenR); }
 function evaluateAllowedSessions({ trades, params }: EvaluationInput) {
   const allowed = (params.sessions as string[]) ?? ["London", "New York"];
   const known = trades.filter(trade => !!trade.session || !!trade.sessionKey || !!trade.sessionGroup);
@@ -42,12 +44,28 @@ function evaluateAllowedSessions({ trades, params }: EvaluationInput) {
 function evaluateCoreInstruments({ trades, params }: EvaluationInput) { const core = (params.pairs as string[]) ?? DEFAULT_CORE_INSTRUMENTS; const known = trades.filter(trade => !!trade.pair); const affected = known.filter(trade => !core.includes(trade.pair)); const compliant = known.filter(trade => core.includes(trade.pair)); return result(affected.length, affected, compliant, known.length); }
 function evaluateModelConfirmation({ trades }: EvaluationInput) { const known = trades.filter(trade => typeof trade.modelConfirmed === "boolean"); const affected = known.filter(trade => trade.modelConfirmed === false); const compliant = known.filter(trade => trade.modelConfirmed === true); return result(affected.length, affected, compliant, known.length); }
 function evaluateEmotionFilter({ trades, params }: EvaluationInput) { const badStates = (params.states as string[]) ?? ["Angry"]; const known = trades.filter(trade => !!trade.emotion); const affected = known.filter(trade => badStates.includes(trade.emotion as string)); const compliant = known.filter(trade => !badStates.includes(trade.emotion as string)); return result(affected.length, affected, compliant, known.length); }
-function evaluateRiskRange({ trades, params }: EvaluationInput) { const minPct = Number(params.min_pct ?? 0.5), maxPct = Number(params.max_pct ?? 2); const known = trades.filter(trade => typeof trade.riskPct === "number"); const affected = known.filter(trade => (trade.riskPct as number) < minPct || (trade.riskPct as number) > maxPct); const compliant = known.filter(trade => (trade.riskPct as number) >= minPct && (trade.riskPct as number) <= maxPct); return result(affected.length, affected, compliant, known.length); }
+/** Risk compared as shown (2 decimals): 0.2965% is "0.30%" on screen and must not break a 0.3% minimum. */
+function evaluateRiskRange({ trades, params }: EvaluationInput) { const minPct = Number(params.min_pct ?? 0.5), maxPct = Number(params.max_pct ?? 2); const shown = (trade: Trade) => round(trade.riskPct as number); const known = trades.filter(trade => typeof trade.riskPct === "number"); const inRange = (trade: Trade) => shown(trade) >= minPct && shown(trade) <= maxPct; const affected = known.filter(trade => !inRange(trade)); const compliant = known.filter(inRange); return result(affected.length, affected, compliant, known.length); }
 function evaluateMinPlannedRR({ trades, params }: EvaluationInput) { const minRR = Number(params.min_rr ?? 2); const known = trades.filter(trade => typeof trade.plannedRR === "number"); const affected = known.filter(trade => (trade.plannedRR as number) < minRR); const compliant = known.filter(trade => (trade.plannedRR as number) >= minRR); return result(affected.length, affected, compliant, known.length); }
 function evaluateHighRiskRequiresRR({ trades, params }: EvaluationInput) { const threshold = Number(params.risk_threshold_pct ?? 1), minRR = Number(params.min_rr ?? 2.5); const eligible = trades.filter(trade => typeof trade.riskPct === "number" && typeof trade.plannedRR === "number"); const known = eligible.filter(trade => (trade.riskPct as number) > threshold); const affected = known.filter(trade => (trade.plannedRR as number) < minRR); const compliant = known.filter(trade => (trade.plannedRR as number) >= minRR); return result(affected.length, affected, compliant, known.length); }
-function evaluateRiskEscalationAfterLoss({ trades, params }: EvaluationInput) { const factor = Number(params.escalation_factor ?? 1.2); const sorted = [...trades].filter(trade => typeof trade.resultR === "number" && typeof trade.riskPct === "number").sort((a, b) => (a.openedAt ?? a.date).localeCompare(b.openedAt ?? b.date)); const affected: Trade[] = [], compliant: Trade[] = [];
-  for (let index = 1; index < sorted.length; index++) { const previous = sorted[index - 1], current = sorted[index]; if (previous.date !== current.date) continue; if ((previous.resultR ?? 0) < 0) { if ((current.riskPct as number) > (previous.riskPct as number) * factor) affected.push(current); else compliant.push(current); } }
-  return result(affected.length, affected, compliant, affected.length + compliant.length); }
+/**
+ * Risk raised after a loss: an entry whose risk is above `factor` × the risk of the last loss that had already
+ * CLOSED that day before the entry. A trade opened while the earlier one was still running is not "after a loss".
+ */
+function evaluateRiskEscalationAfterLoss({ trades, params, breakevenR }: EvaluationInput) {
+  const factor = Number(params.escalation_factor ?? 1.2);
+  const withRisk = trades.filter(trade => typeof trade.riskPct === "number");
+  const affected: Trade[] = [], compliant: Trade[] = [];
+  for (const current of withRisk) {
+    const losses = lossesBefore(current, withRisk, breakevenR).sort((a, b) => (a.closedAt as string).localeCompare(b.closedAt as string) || (a.openedAt ?? "").localeCompare(b.openedAt ?? ""));
+    const last = losses[losses.length - 1];
+    if (!last) continue;
+    if ((current.riskPct as number) > (last.riskPct as number) * factor) affected.push(current); else compliant.push(current);
+  }
+  // Averages use trades with a known R; every trade after a loss is checked.
+  const known = (trade: Trade) => typeof trade.resultR === "number";
+  return result(affected.length, affected.filter(known), compliant.filter(known), affected.length + compliant.length, [...affected, ...compliant], affected);
+}
 /**
  * Red news: a trade opened within ±N minutes of a high-impact release of its currencies breaks the rule.
  * Only trades checked against the calendar count (nearestHighNewsMinutes !== undefined).

@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Info } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,6 @@ import type { StrategyProfile, Trade } from "@/lib/strategy-control/types";
 
 const CLEAN = "var(--color-chart-clean)", ACTUAL = "var(--color-chart-actual)";
 const PAD = { top: 14, right: 12, bottom: 30, left: 52 };
-const evaluate: RuleViolations = (ruleType, trades, params) => ruleEvaluators[ruleType]({ trades, params }).evidenceTrades;
 const signed = (value: number) => (Math.abs(value) < 0.005 ? "0R" : `${value > 0 ? "+" : ""}${value.toFixed(2)}R`);
 const dateLabel = (day: string) => { const [, month, date] = day.split("-"); return `${date}.${month}`; };
 
@@ -36,7 +36,11 @@ function smoothPath(points: [number, number][]): string {
 export function ViolationCostPanel({ trades, strategy }: { trades: Trade[]; strategy: StrategyProfile }) {
   const { t, tn } = useI18n();
   const router = useRouter();
-  const cost = useMemo(() => violationCost(trades, strategy.rules, evaluate), [trades, strategy.rules]);
+  const breakevenR = useBreakevenR();
+  const cost = useMemo(() => {
+    const evaluate: RuleViolations = (ruleType, list, params) => ruleEvaluators[ruleType]({ trades: list, params, breakevenR }).evidenceTrades;
+    return violationCost(trades, strategy.rules, evaluate, breakevenR, strategy.customRules);
+  }, [trades, strategy.rules, strategy.customRules, breakevenR]);
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const svg = useRef<SVGSVGElement | null>(null);
@@ -110,8 +114,8 @@ export function ViolationCostPanel({ trades, strategy }: { trades: Trade[]; stra
 
         {cost.byRule.length > 0 && <div className="mt-4">
           <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t("By rule")}</div>
-          <ul className="m-0 mt-2 list-none space-y-2.5 p-0">{cost.byRule.map(item => <li key={item.ruleType} className="text-xs">
-            <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate text-foreground">{t(ruleLibrary[item.ruleType].title)} <span className="text-muted-foreground">· {tn(item.trades, "{count} trade", "{count} trades")}</span></span><span className="shrink-0 font-medium tabular-nums">{signed(item.resultR)}</span></div>
+          <ul className="m-0 mt-2 list-none space-y-2.5 p-0">{cost.byRule.map(item => <li key={item.key} className="text-xs">
+            <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate text-foreground">{item.ruleType === "custom" ? item.title : t(ruleLibrary[item.ruleType].title)} <span className="text-muted-foreground">· {tn(item.trades, "{count} trade", "{count} trades")}</span></span><span className="shrink-0 font-medium tabular-nums">{signed(item.resultR)}</span></div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.max(3, Math.round((Math.abs(item.resultR) / worst) * 100))}%`, background: item.resultR < 0 ? ACTUAL : CLEAN }} /></div>
           </li>)}</ul>
           {cost.byRule.length > 1 && <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{t("A trade that broke several rules is counted under each of them, so the rows can add up to more than the total.")}</p>}

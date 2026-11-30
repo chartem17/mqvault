@@ -4,6 +4,7 @@
  * old value can never break the UI and unknown keys are dropped.
  */
 import { sanitizePlaybook, type PlaybookConfig } from "../playbook/config";
+import { sanitizeTourStatus, type TourStatus } from "../onboarding/tour";
 
 export const START_TABS = ["home", "overview", "journal", "playbook", "strategy-control", "calendar"] as const;
 export type StartTab = typeof START_TABS[number];
@@ -25,6 +26,8 @@ export type UserPreferences = {
   goals: MonthlyGoals | null;
   checklist: Checklist | null;
   onboardingDismissed: boolean;
+  /** Welcome tour: offered while "new", then "skipped" or "done". */
+  tour: TourStatus;
   reviewReminder: boolean;
   /** Trading system parameters (Playbook); null = the built-in defaults. */
   playbook: PlaybookConfig | null;
@@ -32,7 +35,7 @@ export type UserPreferences = {
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   startTab: "home", privacy: false, weekStart: 1, numberFormat: "plain", defaultAccountId: null, defaultRiskPercent: null,
-  goals: null, checklist: null, onboardingDismissed: false, reviewReminder: true, playbook: null,
+  goals: null, checklist: null, onboardingDismissed: false, tour: "new", reviewReminder: true, playbook: null,
 };
 
 /** Stored size limit, mirrored by the database check. */
@@ -78,6 +81,7 @@ export function sanitizePreferences(value: unknown): UserPreferences {
     goals: goals(input.goals),
     checklist: checklist(input.checklist),
     onboardingDismissed: input.onboardingDismissed === true,
+    tour: sanitizeTourStatus(input.tour),
     reviewReminder: input.reviewReminder !== false,
     playbook: record(input.playbook) ? sanitizePlaybook(input.playbook) : null,
   };

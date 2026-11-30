@@ -1,6 +1,7 @@
 import { dayKey, dayKeyOrNull } from "../time/timezone";
 import { msg } from "../i18n/core";
 import { needsReview, type TradeReview } from "../journal/trade-review";
+import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "../journal/trade-outcome";
 
 export type HomeTrade = { id: string; account_id: string; symbol: string; direction: string; opened_at: string; closed_at?: string | null; net_pnl?: number | null; result_r?: number | null; setup?: string | null; emotion?: string | null; review?: TradeReview | null };
 export type StrategyLimits = { maxTrades: number | null; maxLosses: number | null };
@@ -9,6 +10,7 @@ export type TodaySummary = {
   day: string;
   opened: number;
   closedCount: number;
+  /** Losses / wins of trades CLOSED today, whenever they were opened. */
   losses: number;
   wins: number;
   /** Realised P&L of trades closed today; null when any of them has no net P&L. */
@@ -20,15 +22,19 @@ export type TodaySummary = {
  * A trade belongs to the day it was opened, in the user's zone (owner decision 2026-11-20, docs/architecture/trade-formulas.md).
  * `opened` counts every trade opened today; the result covers those of them already closed (open trades have no realised P&L).
  */
-export function summarizeToday(trades: readonly HomeTrade[], timezone: string, now = new Date(), limits: StrategyLimits = { maxTrades: null, maxLosses: null }): TodaySummary {
+export function summarizeToday(trades: readonly HomeTrade[], timezone: string, now = new Date(), limits: StrategyLimits = { maxTrades: null, maxLosses: null }, breakevenR: number = DEFAULT_BREAKEVEN_R): TodaySummary {
   const day = dayKey(now, timezone);
   const opened = trades.filter(trade => dayKeyOrNull(trade.opened_at, timezone) === day);
   const closed = opened.filter(trade => !!trade.closed_at);
   const known = closed.filter(trade => typeof trade.net_pnl === "number" && Number.isFinite(trade.net_pnl));
+  // Wins and losses of the day are counted by CLOSING day: a stop of yesterday's trade taken today is a stop today,
+  // and the daily loss limit is about stops taken today (owner decision 2026-11-29).
+  const closedToday = trades.filter(trade => trade.closed_at && dayKeyOrNull(trade.closed_at, timezone) === day);
+  const outcomes = outcomeCounts(closedToday, breakevenR);
   return {
     day, opened: opened.length, closedCount: closed.length,
-    wins: known.filter(trade => (trade.net_pnl as number) > 0).length,
-    losses: known.filter(trade => (trade.net_pnl as number) < 0).length,
+    wins: outcomes.wins,
+    losses: outcomes.losses,
     netPnl: known.length === closed.length ? known.reduce((sum, trade) => sum + (trade.net_pnl as number), 0) : null,
     limits,
   };

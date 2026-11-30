@@ -58,3 +58,13 @@ test("no hard-coded Ukrainian text outside the dictionary", () => {
   }
   assert.deepEqual(offenders, []);
 });
+
+test("first visit: the browser's preferred language decides, by its q order", () => {
+  assert.equal(core.localeFromAcceptLanguage("uk-UA,uk;q=0.9,en;q=0.8"), "uk");
+  assert.equal(core.localeFromAcceptLanguage("en-US,en;q=0.9,uk;q=0.5"), "en");
+  assert.equal(core.localeFromAcceptLanguage("pl;q=0.9,uk;q=0.8"), "uk");
+  assert.equal(core.localeFromAcceptLanguage("de-DE,de;q=0.9"), "en");
+  assert.equal(core.localeFromAcceptLanguage(""), "en");
+  assert.equal(core.localeFromAcceptLanguage(null), "en");
+  assert.equal(core.localeFromAcceptLanguage("en;q=0.2,uk;q=0.9"), "uk");
+});

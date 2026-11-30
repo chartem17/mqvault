@@ -1,4 +1,5 @@
 import { SIGNUP_PER_IP, authJson, captchaToken, clientIp, rateLimited, readAuthBody, siteOrigin } from "@/lib/auth/auth-api";
+import { normalizeInviteToken, normalizeReferralCode } from "@/lib/billing/codes";
 import { signupMode } from "@/lib/auth/provision";
 import { normalizeEmail, passwordProblem } from "@/lib/auth/request-guard";
 import { admitSession } from "@/lib/auth/sign-in";
@@ -23,6 +24,14 @@ export async function POST(request: Request) {
   const problem = passwordProblem(body?.password);
   if (problem) return authJson({ error: problem }, 400);
 
+  // Invite link (ADR 0025): a valid, unused link stands in for the beta list. It is only checked here and claimed
+  // after Supabase accepted the sign-up (captcha included), so random requests cannot burn its places.
+  const inviteToken = normalizeInviteToken(body?.invite);
+  let inviteValid = false;
+  if (inviteToken) {
+    const { data: link } = await createServerSupabase().from("invite_links").select("active, expires_at, max_uses, uses").eq("token", inviteToken).maybeSingle();
+    inviteValid = Boolean(link && link.active && (!link.expires_at || Date.parse(link.expires_at) > Date.now()) && (link.max_uses === null || link.uses < link.max_uses));
+  }
   if (signupMode(process.env.AUTH_SIGNUP_MODE) !== "open") {
     const db = createServerSupabase();
     const [invite, unclaimed] = await Promise.all([
@@ -30,15 +39,16 @@ export async function POST(request: Request) {
       db.from("app_users").select("id").eq("email", email).is("auth_user_id", null).maybeSingle(),
     ]);
     if (invite.error || unclaimed.error) return authJson({ error: "Service is temporarily unavailable" }, 503);
-    if (!invite.data && !unclaimed.data) return authJson({ error: "Sign-up is by invitation during the closed beta", code: "not_invited" }, 403);
+    if (!invite.data && !unclaimed.data && !inviteValid) return authJson({ error: "Sign-up is by invitation during the closed beta", code: "not_invited" }, 403);
   }
+  const referralCode = normalizeReferralCode(body?.ref);
 
   const locale = body?.locale === "uk" || body?.locale === "en" ? body.locale : "en";
   const timezone = typeof body?.timezone === "string" && body.timezone.length <= 64 && isValidTimeZone(body.timezone) ? body.timezone : undefined;
   const client = await createRouteAuthClient();
   const { data, error } = await client.auth.signUp({
     email, password: body?.password as string,
-    options: { captchaToken: captchaToken(body), emailRedirectTo: `${siteOrigin(request)}/auth/callback`, data: { locale, ...(timezone ? { timezone } : {}) } },
+    options: { captchaToken: captchaToken(body), emailRedirectTo: `${siteOrigin(request)}/auth/callback`, data: { locale, ...(timezone ? { timezone } : {}), ...(referralCode ? { ref: referralCode } : {}) } },
   });
   if (error) {
     if (error.code === "captcha_failed") return authJson({ error: "The human check failed. Try again.", code: "captcha_failed" }, 400);
@@ -47,6 +57,14 @@ export async function POST(request: Request) {
     if (error.code === "user_already_exists" || error.code === "email_exists") return authJson({ ok: true, confirm: true });
     console.error("Sign-up failed", error.code ?? error.status);
     return authJson({ error: "Could not create the account. Try again later." }, 502);
+  }
+  if (inviteToken && inviteValid) {
+    const db = createServerSupabase();
+    const { data: known } = await db.from("beta_invites").select("email").eq("email", email).maybeSingle();
+    if (!known) {
+      const { data: claimed } = await db.rpc("claim_invite_link", { p_token: inviteToken });
+      if ((claimed as { token?: string } | null)?.token) await db.from("beta_invites").upsert({ email, note: "invite link", invite_token: inviteToken }, { onConflict: "email", ignoreDuplicates: true });
+    }
   }
   // With e-mail confirmation on (required, see the runbook) there is no session yet: the person must open the link.
   if (data.session && data.user) {

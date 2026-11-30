@@ -47,7 +47,7 @@ export function PlaybookTab() {
       </section>
     </div>
 
-    <section aria-label={t("Rules")} className="space-y-5"><h2 className="m-0 text-base font-semibold">{t("Rules")}</h2>
+    <section aria-label={t("Rules")} className="space-y-5 border-t border-border pt-10"><div className="space-y-1"><h2 className="m-0 text-lg font-semibold">{t("Rules")}</h2><p className="m-0 text-sm text-muted-foreground">{t("What the checklist and the automatic marks above check against.")}</p></div>
       <PlaybookRules config={playbook.config} onSave={playbook.saveConfig} />
     </section>
 

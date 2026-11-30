@@ -1,5 +1,6 @@
 import { getSessionKey, SESSION_DEFINITIONS } from "../time/sessions";
 import { zonedParts } from "../time/timezone";
+import { DEFAULT_BREAKEVEN_R, tradeOutcome } from "./trade-outcome";
 
 /**
  * "Where I earn / lose": results grouped by symbol, session, weekday, hour or setup, plus a
@@ -50,30 +51,32 @@ function keyOf(trade: BreakdownTrade, dimension: BreakdownDimension, timezone: s
   }
 }
 
-type Acc = { trades: number; withR: number; totalR: number; known: number; wins: number; net: number };
-const empty = (): Acc => ({ trades: 0, withR: 0, totalR: 0, known: 0, wins: 0, net: 0 });
-function add(acc: Acc, trade: BreakdownTrade) {
+type Acc = { trades: number; withR: number; totalR: number; decided: number; wins: number; net: number };
+const empty = (): Acc => ({ trades: 0, withR: 0, totalR: 0, decided: 0, wins: 0, net: 0 });
+function add(acc: Acc, trade: BreakdownTrade, breakevenR: number) {
   acc.trades++;
   if (typeof trade.result_r === "number" && Number.isFinite(trade.result_r)) { acc.withR++; acc.totalR += trade.result_r; }
-  if (typeof trade.net_pnl === "number" && Number.isFinite(trade.net_pnl)) { acc.known++; acc.net += trade.net_pnl; if (trade.net_pnl > 0) acc.wins++; }
+  if (typeof trade.net_pnl === "number" && Number.isFinite(trade.net_pnl)) acc.net += trade.net_pnl;
+  const outcome = tradeOutcome(trade, breakevenR);
+  if (outcome === "win" || outcome === "loss") { acc.decided++; if (outcome === "win") acc.wins++; }
 }
 
 /**
  * Rows for one dimension. Weekday, hour and session keep their natural order; symbol and setup
  * are sorted from the best total R to the worst (rows without any R go last).
  */
-export function breakdown(trades: readonly BreakdownTrade[], dimension: BreakdownDimension, timezone: string): BreakdownRow[] {
+export function breakdown(trades: readonly BreakdownTrade[], dimension: BreakdownDimension, timezone: string, breakevenR: number = DEFAULT_BREAKEVEN_R): BreakdownRow[] {
   const groups = new Map<string, Acc>();
   for (const trade of trades) {
     const key = keyOf(trade, dimension, timezone);
     if (key === null) continue;
     const acc = groups.get(key) ?? empty();
-    add(acc, trade); groups.set(key, acc);
+    add(acc, trade, breakevenR); groups.set(key, acc);
   }
   const rows = [...groups.entries()].map(([key, acc]): BreakdownRow => ({
     key, trades: acc.trades, withR: acc.withR, totalR: round(acc.totalR),
     avgR: acc.withR ? round(acc.totalR / acc.withR) : null,
-    winRate: acc.known ? Math.round((acc.wins / acc.known) * 1000) / 10 : null,
+    winRate: acc.decided ? Math.round((acc.wins / acc.decided) * 1000) / 10 : null,
     net: round(acc.net), small: acc.trades < MIN_SAMPLE,
   }));
   if (dimension === "weekday" || dimension === "hour") return rows.sort((a, b) => Number(a.key) - Number(b.key));
@@ -89,7 +92,7 @@ export function weekdayHourGrid(trades: readonly BreakdownTrade[], timezone: str
     if (!at) continue;
     const id = `${at.weekday}:${at.hour}`;
     const cell = cells.get(id) ?? { ...empty(), ...at };
-    add(cell, trade); cells.set(id, cell);
+    add(cell, trade, DEFAULT_BREAKEVEN_R); cells.set(id, cell); // the grid shows R only; outcomes are not used
   }
   return [...cells.values()]
     .map(cell => ({ weekday: cell.weekday, hour: cell.hour, trades: cell.trades, withR: cell.withR, totalR: round(cell.totalR), avgR: cell.withR ? round(cell.totalR / cell.withR) : null }))

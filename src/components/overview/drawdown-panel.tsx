@@ -5,6 +5,10 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, TrendingDown } from "lucide-react";
 import { useTrades, type JournalTrade } from "@/hooks/use-trades";
 import { fmt } from "@/lib/journal/utils-trade";
+import { outcomeCounts } from "@/lib/journal/trade-outcome";
+import { dayKeyOrNull } from "@/lib/time/timezone";
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
+import { useTimezone } from "@/components/providers/timezone-provider";
 import { CARD_SURFACE as CARD, CARD_TITLE, EPISODE_TRIGGER, MetricTile } from "./overview-styles";
 
 const RED = "var(--color-red)";
@@ -18,7 +22,8 @@ type Point = {
   pnl: number;
   peak: number;
   ddAmount: number;
-  ddPct: number;
+  /** Null without a starting balance: a percentage of an unknown balance would be made up. */
+  ddPct: number | null;
 };
 
 type Episode = {
@@ -30,17 +35,22 @@ type Episode = {
   troughDate: string;
   recoverDate: string | null;
   ddAmount: number;
-  ddPct: number;
+  ddPct: number | null;
   trades: DDTrade[];
 };
 
-function dayOf(trade: { opened_at?: string | null }) {
-  return (trade.opened_at ?? "").slice(0, 10);
+/** Equity moves when a trade closes: episodes follow closing time, read as a day in the user's zone. */
+function dayOf(trade: { closed_at?: string | null }, timezone: string) {
+  return dayKeyOrNull(trade.closed_at ?? null, timezone) ?? "";
 }
 
-function chronological<T extends { opened_at?: string | null }>(items: T[]) {
-  return [...items].sort((a, b) => (a.opened_at ?? "").localeCompare(b.opened_at ?? ""));
+/** Closed trades in closing order; open trades have no realised result yet. */
+function chronological<T extends { closed_at?: string | null }>(items: T[]) {
+  return items.filter(item => item.closed_at).sort((a, b) => Date.parse(a.closed_at as string) - Date.parse(b.closed_at as string));
 }
+
+/** Depth used to rank episodes: % when a balance is known, money otherwise. */
+const depth = (episode: Pick<Episode, "ddPct" | "ddAmount">) => episode.ddPct ?? episode.ddAmount;
 
 function daysBetween(a: string, b: string) {
   const start = new Date(a).getTime();
@@ -49,7 +59,7 @@ function daysBetween(a: string, b: string) {
   return Math.max(0, Math.round((end - start) / 86400000));
 }
 
-function buildEpisodes(trades: DDTrade[], baseBalance: number) {
+function buildEpisodes(trades: DDTrade[], baseBalance: number, timezone: string) {
   const sorted = chronological(trades);
   const points: Point[] = [];
   let pnl = 0;
@@ -60,7 +70,7 @@ function buildEpisodes(trades: DDTrade[], baseBalance: number) {
     peak = Math.max(peak, pnl);
     const ddAmount = pnl - peak;
     const denominator = baseBalance + peak;
-    const ddPct = denominator > 0 ? (ddAmount / denominator) * 100 : 0;
+    const ddPct = baseBalance > 0 && denominator > 0 ? (ddAmount / denominator) * 100 : null;
     points.push({ trade, pnl, peak, ddAmount, ddPct });
   }
 
@@ -84,9 +94,9 @@ function buildEpisodes(trades: DDTrade[], baseBalance: number) {
         peakIndex,
         troughIndex: trough,
         recoverIndex: index,
-        peakDate: dayOf(points[peakIndex].trade),
-        troughDate: dayOf(points[trough].trade),
-        recoverDate: dayOf(point.trade),
+        peakDate: dayOf(points[peakIndex].trade, timezone),
+        troughDate: dayOf(points[trough].trade, timezone),
+        recoverDate: dayOf(point.trade, timezone),
         ddAmount: points[trough].ddAmount,
         ddPct: points[trough].ddPct,
         trades: sorted.slice(peakIndex + 1, index + 1),
@@ -103,8 +113,8 @@ function buildEpisodes(trades: DDTrade[], baseBalance: number) {
       peakIndex,
       troughIndex: trough,
       recoverIndex: null,
-      peakDate: dayOf(points[peakIndex].trade),
-      troughDate: dayOf(points[trough].trade),
+      peakDate: dayOf(points[peakIndex].trade, timezone),
+      troughDate: dayOf(points[trough].trade, timezone),
       recoverDate: null,
       ddAmount: points[trough].ddAmount,
       ddPct: points[trough].ddPct,
@@ -125,11 +135,10 @@ function mostFrequent(values: string[]) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
 }
 
-function EpisodeDetails({ episode, accountNames }: { episode: Episode; accountNames: Record<string, string> }) {
+function EpisodeDetails({ episode, accountNames, breakevenR }: { episode: Episode; accountNames: Record<string, string>; breakevenR: number }) {
   const { t, tn } = useI18n();
   const trades = episode.trades;
-  const wins = trades.filter((trade) => (trade.net_pnl ?? 0) > 0).length;
-  const losses = trades.filter((trade) => (trade.net_pnl ?? 0) < 0).length;
+  const { wins, losses } = outcomeCounts(trades, breakevenR);
   const totalPnl = trades.reduce((sum, trade) => sum + (trade.net_pnl ?? 0), 0);
   const averageRisk = trades.filter((trade) => (trade.risk_percent ?? 0) > 0).reduce((sum, trade, _, list) => sum + (trade.risk_percent ?? 0) / list.length, 0);
   const largestLoss = Math.min(0, ...trades.map((trade) => trade.net_pnl ?? 0));
@@ -180,11 +189,13 @@ export function DrawdownPanel() {
   }, [activeAccountId, activeAccount, accounts, includedAccountIds]);
 
   const trades = visibleTrades as DDTrade[];
-  const { points, episodes } = useMemo(() => buildEpisodes(trades, baseBalance), [trades, baseBalance]);
+  const { timezone } = useTimezone();
+  const breakevenR = useBreakevenR();
+  const { points, episodes } = useMemo(() => buildEpisodes(trades, baseBalance, timezone), [trades, baseBalance, timezone]);
   const accountNames = useMemo(() => Object.fromEntries(accounts.map((account) => [account.id, account.name])), [accounts]);
 
   const worstEpisode = useMemo(
-    () => episodes.reduce<Episode | null>((worst, episode) => (!worst || episode.ddPct < worst.ddPct ? episode : worst), null),
+    () => episodes.reduce<Episode | null>((worst, episode) => (!worst || depth(episode) < depth(worst) ? episode : worst), null),
     [episodes],
   );
 
@@ -192,7 +203,7 @@ export function DrawdownPanel() {
   const activeEpisode = latestPoint?.ddAmount < 0 ? episodes[episodes.length - 1] : null;
   const lastRecovered = [...episodes].reverse().find((episode) => episode.recoverIndex !== null) ?? null;
   const longestUnderwaterDays = episodes.reduce((max, episode) => {
-    const end = episode.recoverDate ?? (latestPoint ? dayOf(latestPoint.trade) : undefined) ?? episode.troughDate;
+    const end = episode.recoverDate ?? (latestPoint ? dayOf(latestPoint.trade, timezone) : undefined) ?? episode.troughDate;
     return Math.max(max, daysBetween(episode.peakDate, end));
   }, 0);
 
@@ -200,12 +211,12 @@ export function DrawdownPanel() {
     ? activeEpisode.trades.length
     : lastRecovered?.trades.length ?? 0;
   const recoveryDays = activeEpisode
-    ? daysBetween(activeEpisode.peakDate, (latestPoint ? dayOf(latestPoint.trade) : undefined) ?? activeEpisode.troughDate)
+    ? daysBetween(activeEpisode.peakDate, (latestPoint ? dayOf(latestPoint.trade, timezone) : undefined) ?? activeEpisode.troughDate)
     : lastRecovered
       ? daysBetween(lastRecovered.peakDate, lastRecovered.recoverDate ?? lastRecovered.troughDate)
       : 0;
 
-  const displayedEpisodes = [...episodes].sort((a, b) => a.ddPct - b.ddPct);
+  const displayedEpisodes = [...episodes].sort((a, b) => depth(a) - depth(b));
 
   if (!points.length) {
     return (
@@ -221,13 +232,13 @@ export function DrawdownPanel() {
       <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-4">
         <MetricTile
           label={t("Max DD")}
-          value={`${(worstEpisode?.ddPct ?? 0).toFixed(2)}%`}
-          sub={fmt.usd(worstEpisode?.ddAmount ?? 0)}
+          value={worstEpisode ? worstEpisode.ddPct === null ? fmt.usd(worstEpisode.ddAmount) : `${worstEpisode.ddPct.toFixed(2)}%` : "—"}
+          sub={worstEpisode ? worstEpisode.ddPct === null ? t("Set a starting balance for %") : fmt.usd(worstEpisode.ddAmount) : t("No drawdown yet")}
           color={RED}
         />
         <MetricTile
           label={t("Current DD")}
-          value={activeEpisode ? `${latestPoint.ddPct.toFixed(2)}%` : "0%"}
+          value={activeEpisode ? latestPoint.ddPct === null ? fmt.usd(latestPoint.ddAmount) : `${latestPoint.ddPct.toFixed(2)}%` : "0%"}
           sub={activeEpisode ? fmt.usd(latestPoint.ddAmount) : t("At equity high")}
           color={activeEpisode ? RED : GREEN}
         />
@@ -263,10 +274,10 @@ export function DrawdownPanel() {
           <div className="divide-y divide-border">
             {displayedEpisodes.map((episode, index) => {
               const recovered = episode.recoverIndex !== null;
-              const durationEnd = episode.recoverDate ?? (latestPoint ? dayOf(latestPoint.trade) : undefined) ?? episode.troughDate;
+              const durationEnd = episode.recoverDate ?? (latestPoint ? dayOf(latestPoint.trade, timezone) : undefined) ?? episode.troughDate;
               const durationDays = daysBetween(episode.peakDate, durationEnd);
               const isOpen = expandedId === episode.id;
-              const normalizedDepth = Math.min(100, Math.abs(episode.ddPct) / Math.max(Math.abs(worstEpisode?.ddPct ?? 1), 1) * 100);
+              const normalizedDepth = Math.min(100, Math.abs(depth(episode)) / Math.max(Math.abs(worstEpisode ? depth(worstEpisode) : 1), 1e-9) * 100);
 
               return (
                 <div key={episode.id}>
@@ -283,7 +294,7 @@ export function DrawdownPanel() {
 
                     <div>
                       <div className="mb-1 flex justify-between gap-3 text-xs">
-                        <span style={{ color: RED }}>{episode.ddPct.toFixed(2)}% · {fmt.usd(episode.ddAmount)}</span>
+                        <span style={{ color: RED }}>{episode.ddPct === null ? fmt.usd(episode.ddAmount) : `${episode.ddPct.toFixed(2)}% · ${fmt.usd(episode.ddAmount)}`}</span>
                         <span className="text-muted-foreground">{tn(episode.trades.length, "{count} trade", "{count} trades")}</span>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-secondary/50">
@@ -306,7 +317,7 @@ export function DrawdownPanel() {
                     </div>
                   </button>
 
-                  {isOpen && <EpisodeDetails episode={episode} accountNames={accountNames} />}
+                  {isOpen && <EpisodeDetails episode={episode} accountNames={accountNames} breakevenR={breakevenR} />}
                 </div>
               );
             })}

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { applySignupBonuses } from "@/lib/billing/signup";
+import { capture } from "@/lib/analytics/server";
+import { normalizeReferralCode } from "@/lib/billing/codes";
 import { guardRequest } from "./request-guard";
 import { findOrProvisionUser, signupMode, type AppUser, type AuthIdentity, type UserStore } from "./provision";
 import { isValidTimeZone } from "@/lib/time/timezone";
@@ -47,7 +50,13 @@ function userStore(db: Db): UserStore {
         auth_user_id: identity.authUserId, email: identity.email, is_owner: false,
         locale: identity.locale ?? "en", ...(identity.timezone ? { timezone: identity.timezone } : {}),
       }).select(COLUMNS).maybeSingle();
-      if (data) return toUser(data);
+      if (data) {
+        const created = toUser(data);
+        // Invite-link trial and referral link (ADR 0025); never blocks sign-in.
+        await applySignupBonuses(db, created, identity.referralCode ?? null);
+        await capture("signed_up", created.id, { source: identity.referralCode ? "referral" : "direct" });
+        return created;
+      }
       if (error?.code === "23505") return this.findByAuthId(identity.authUserId);
       throw new Error(`app_users insert failed: ${error?.code}`);
     },
@@ -66,6 +75,7 @@ async function confirmedIdentity(db: Db, authUserId: string): Promise<AuthIdenti
     emailConfirmed: Boolean(user.email_confirmed_at),
     locale: meta.locale === "uk" || meta.locale === "en" ? meta.locale : undefined,
     timezone: typeof meta.timezone === "string" && meta.timezone.length <= 64 && isValidTimeZone(meta.timezone) ? meta.timezone : undefined,
+    referralCode: normalizeReferralCode(meta.ref) ?? undefined,
   };
 }
 

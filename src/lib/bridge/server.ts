@@ -9,6 +9,7 @@ import { canonicalString, clockSkewOk, MAX_BODY_BYTES, parseSignedHeaders, sha25
 import { buildTrades, type Mt5Deal, type Mt5Order } from "./deals-to-trades";
 import { planSync, type JournalTradeRef, type PositionLink } from "./trade-sync";
 import { depositsTotal } from "./account-match";
+import { fetchAllPages } from "../supabase/fetch-all";
 
 export type Db = ReturnType<typeof createServerSupabase>;
 export const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -129,9 +130,10 @@ export async function syncPositions(db: Db, terminal: { id: string; user_id: str
     if (error) throw new Error("Failed to read positions");
     links.push(...(data ?? []).map(row => ({ key: row.position_key as string, trade_id: row.trade_id as string | null, synced_at: row.synced_at as string | null })));
   }
-  const { data: journalRows, error: journalError } = await db.from("journal_trades")
+  // Every trade of the account, page by page (one request returns at most 1000): an old trade missed here would be inserted twice.
+  const { data: journalRows, error: journalError } = await fetchAllPages((from, to) => db.from("journal_trades")
     .select("id, ticket, external_id, symbol, direction, opened_at, closed_at, entry_price, exit_price, stop_loss, initial_stop_loss, take_profit, volume, gross_pnl, commission, swap, fee, risk_amount, risk_percent, risk_basis, meta")
-    .eq("account_id", terminal.account_id).eq("user_id", terminal.user_id).limit(20000);
+    .eq("account_id", terminal.account_id).eq("user_id", terminal.user_id).order("id").range(from, to));
   if (journalError) throw new Error("Failed to read journal trades");
   const journal = (journalRows ?? []) as (JournalTradeRef & Record<string, unknown>)[];
   const journalById = new Map(journal.map(row => [row.id, row]));

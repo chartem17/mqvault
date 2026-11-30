@@ -163,3 +163,26 @@ test("suspect forecast: far from previous and actual relative to the series' typ
   assert.equal(m.forecastLooksSuspect(5000, null, null, series), false);
   assert.equal(m.forecastLooksSuspect(5000, 1, 1, [1, 1, 1, 1, 1, 1, 1, 1]), false, "flat series has no scale");
 });
+
+test("bot feed: window rules of the calendar plus a changed_since cursor", () => {
+  const { parseFeedQuery, FEED_MAX_CHANGED_DAYS } = m;
+  const now = new Date("2026-11-30T12:00:00Z");
+  const ok = parseFeedQuery(new URLSearchParams("from=2026-11-29T00:00:00Z&to=2026-12-14T00:00:00Z&currencies=usd,eur&changed_since=2026-11-30T11:59:00Z"), now);
+  assert.ok("query" in ok);
+  assert.deepEqual(ok.query.currencies, ["USD", "EUR"]);
+  assert.equal(ok.query.changedSince.toISOString(), "2026-11-30T11:59:00.000Z");
+  assert.equal(parseFeedQuery(new URLSearchParams(""), now).query.changedSince, null);
+  assert.equal(parseFeedQuery(new URLSearchParams("changed_since=nope"), now).error, "Invalid changed_since");
+  assert.equal(parseFeedQuery(new URLSearchParams("changed_since=2026-12-01T00:00:00Z"), now).error, "changed_since is in the future");
+  assert.match(parseFeedQuery(new URLSearchParams(`changed_since=2026-10-01T00:00:00Z`), now).error, new RegExp(`${FEED_MAX_CHANGED_DAYS} days`));
+  assert.equal(parseFeedQuery(new URLSearchParams("from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"), now).error, "`to` must be after `from`");
+});
+
+test("bot feed event: numbers and revisions, a suspect forecast is not offered as a number", () => {
+  const { toFeedEvent } = m;
+  const row = { id: "e1", title: "Nonfarm Payrolls", country: "US", currency: "USD", impact: "high", event_time: "2026-12-04T13:30:00Z", actual: "250K", forecast: "92K", previous: "119K", event_type: "indicator", all_day: false, tentative: false, actual_value: "250", forecast_value: "92", previous_value: 119, revised_previous_value: "108", forecast_suspect: false, source: "mt5", updated_at: "2026-12-04T13:30:05Z", event_code: "nonfarm-payrolls", source_series_id: "840030016", unit: "people" };
+  const event = toFeedEvent(row);
+  assert.equal(event.actualValue, 250); assert.equal(event.forecastValue, 92); assert.equal(event.revisedPreviousValue, 108);
+  assert.equal(event.updatedAt, "2026-12-04T13:30:05.000Z"); assert.equal(event.eventCode, "nonfarm-payrolls");
+  assert.equal(toFeedEvent({ ...row, forecast_suspect: true }).forecastValue, null);
+});

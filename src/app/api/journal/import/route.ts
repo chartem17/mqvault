@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { capture } from "@/lib/analytics/server";
+import { writeGuard } from "@/lib/billing/server";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { resolveUser } from "@/lib/auth/current-user";
 import { rateLimited, type RateLimit } from "@/lib/auth/auth-api";
 
@@ -43,6 +46,8 @@ function clean(raw: unknown): ImportedTrade | null {
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   // Imports write many rows at once: a separate, tighter budget than single edits.
   const limited = await rateLimited(IMPORTS_PER_USER, ownerId);
@@ -59,7 +64,8 @@ export async function POST(request: Request) {
   const invalid = cleaned.filter(trade => trade === null).length;
   const candidates = cleaned.filter((trade): trade is ImportedTrade => trade !== null);
 
-  const { data: existing, error: readError } = await db.from("journal_trades").select("symbol, direction, opened_at, closed_at, entry_price, exit_price, volume, gross_pnl, external_id, ticket").eq("account_id", body.account_id).eq("user_id", ownerId).limit(20000);
+  // All of the account's trades, page by page (one request returns at most 1000): duplicates hide in old trades too.
+  const { data: existing, error: readError } = await fetchAllPages((from, to) => db.from("journal_trades").select("symbol, direction, opened_at, closed_at, entry_price, exit_price, volume, gross_pnl, external_id, ticket").eq("account_id", body.account_id).eq("user_id", ownerId).order("id").range(from, to));
   if (readError) return json({ error: "Failed to read existing trades" }, 500);
   const known = (existing ?? []).flatMap(row => [row, ...(row.ticket && row.ticket !== row.external_id ? [{ ...row, external_id: row.ticket }] : [])]);
   const { fresh, duplicates, shifted } = splitDuplicates(candidates, known);
@@ -86,5 +92,6 @@ export async function POST(request: Request) {
     if (error) return json({ error: "Import stopped: a batch could not be saved", inserted, duplicates: duplicates.length + shifted.length, invalid }, error.code === "23505" ? 409 : 500);
     inserted += count ?? 0;
   }
+  after(() => capture("trades_imported", context.ownerId, { count: inserted }));
   return json({ inserted, duplicates: duplicates.length + shifted.length, invalid }, 201);
 }

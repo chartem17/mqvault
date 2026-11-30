@@ -2,6 +2,7 @@ import { ruleLibrary } from "./rule-library";
 import { normalizeSessionSelections, sessionSelectionLabel } from "../time/session-selection";
 import { parseReviewChips } from "../journal/trade-review";
 import type { RuleInstance, RuleType, StrategyProfile } from "./types";
+import { CustomRuleError, parseCustomRules } from "./custom-rules";
 
 export class StrategyInputError extends Error {}
 export const STRATEGY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,5 +44,11 @@ export function parseStrategyRules(value: unknown): RuleInstance[] {
 export type StoredStrategy = { id: string; account_id: string; name: string; description: string | null; created_at: string; definition: unknown; source_strategy_id?: string | null };
 export function toStrategyProfile(row: StoredStrategy): StrategyProfile {
   if (!STRATEGY_UUID.test(row.id) || !isRecord(row.definition)) throw new StrategyInputError("Invalid stored strategy");
-  return { id: row.id, name: row.name, description: row.description ?? "", createdAt: row.created_at.slice(0, 10), rules: parseStrategyRules(row.definition.rules), reviewChips: parseReviewChips(row.definition.review) };
+  return { id: row.id, name: row.name, description: row.description ?? "", createdAt: row.created_at.slice(0, 10), rules: parseStrategyRules(row.definition.rules), reviewChips: parseReviewChips(row.definition.review), customRules: parseOwnRules(row.definition.custom) };
+}
+
+/** Own rules of the definition (ADR 0028); a bad one is an input error like any other rule. */
+export function parseOwnRules(value: unknown) {
+  try { return parseCustomRules(value); }
+  catch (error) { if (error instanceof CustomRuleError) throw new StrategyInputError(error.message); throw error; }
 }

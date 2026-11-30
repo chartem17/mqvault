@@ -62,3 +62,17 @@ test("mobile reordering swaps neighbours and stops at the ends", () => {
   assert.equal(l.moveMobile(d, "ghost", 1), d);
   assert.equal(l.sameLayout(d, l.parseDashboardLayout(d)), true); assert.equal(l.sameLayout(d, moved), false);
 });
+
+test("default layout: no overlaps, every row of widgets fills the full width", () => {
+  const items = w.defaultDashboardLayout().items;
+  for (const a of items) for (const b of items) {
+    if (a === b) continue;
+    const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    assert.equal(overlap, false, `${a.key} overlaps ${b.key}`);
+  }
+  const rows = new Map();
+  for (const item of items) rows.set(item.y, (rows.get(item.y) ?? 0) + item.w);
+  for (const [y, width] of rows) assert.equal(width, w.GRID_COLUMNS, `row at y=${y} is ${width} of ${w.GRID_COLUMNS} columns`);
+  const earn = items.find(item => item.key === "earn_lose"), hour = items.find(item => item.key === "weekday_hour");
+  assert.equal(earn.y, hour.y); assert.equal(earn.h, hour.h);
+});

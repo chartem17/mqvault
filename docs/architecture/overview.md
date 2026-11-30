@@ -105,7 +105,7 @@ docs/                 ця документація
 
 ## Середовище
 
-Змінні: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (або стара назва `…_ANON_KEY`), `SUPABASE_SECRET_KEY` (лише сервер), `VAULT_SITE_ORIGIN`; необов'язкові `MAINTENANCE_MODE=1` (усі сторінки показують «сервіс недоступний» з 503, API — 503 JSON), `AUTH_SIGNUP_MODE`, `NEXT_PUBLIC_AUTH_GOOGLE`, `CALENDAR_SYNC_TOKEN` (повний перелік — [runbooks/user-auth-rollout.md](../runbooks/user-auth-rollout.md)). Значень у репозиторії немає; `.env*` у `.gitignore`.
+Змінні: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (або стара назва `…_ANON_KEY`), `SUPABASE_SECRET_KEY` (лише сервер), `VAULT_SITE_ORIGIN`; необов'язкові `MAINTENANCE_MODE=1` (усі сторінки показують «сервіс недоступний» з 503, API — 503 JSON), `AUTH_SIGNUP_MODE`, `NEXT_PUBLIC_AUTH_GOOGLE`, `CALENDAR_SYNC_TOKEN`, `CALENDAR_FEED_TOKEN` (календар для бота власника, ADR 0029), `POSTHOG_KEY` / `ANALYTICS_SALT` (аналітика, ADR 0026), `SITE_INDEXING=1` і `NEXT_PUBLIC_SITE_URL` (індексація й адреса сайту для прев'ю посилань, ADR 0027) (повний перелік — [runbooks/user-auth-rollout.md](../runbooks/user-auth-rollout.md)). Значень у репозиторії немає; `.env*` у `.gitignore`.
 
 Деплой: Vercel, проєкт підключений до цього репозиторію. Production-гілка — `main` (перевірити в налаштуваннях Vercel, див. roadmap). База: Supabase, проєкт `mqvault-dev`. Preview-деплої користуються тією самою БД, тому не ізолюють дані.
 

@@ -8,12 +8,18 @@ import { isDeviceSignedPath } from "../bridge/signature";
 /** Pages a signed-out visitor may open. Signed-in visitors are sent to the app instead. */
 export const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password"]);
 /**
- * Information anyone may read, signed in or not, without being sent anywhere: legal texts (linked from the
- * sign-up form) and the "service unavailable" page.
+ * Information anyone may read, signed in or not, without being sent anywhere: the landing page, legal texts
+ * (linked from the sign-up form) and the "service unavailable" page.
  */
-export const PUBLIC_INFO_PAGES = new Set(["/terms", "/privacy", "/cookies", "/risk-disclosure", "/unavailable"]);
+export const PUBLIC_INFO_PAGES = new Set(["/landing", "/terms", "/privacy", "/cookies", "/risk-disclosure", "/unavailable"]);
 /** Sign-in endpoints: POST, same-origin JSON, no session yet. */
-export const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/signup", "/api/auth/reset", "/api/auth/logout", "/api/auth/verify", "/api/auth/resend"]);
+export const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/signup", "/api/auth/reset", "/api/auth/logout", "/api/auth/verify", "/api/auth/resend", "/api/waitlist", "/api/visit"]);
+/** Public reads for the landing page: no session, nothing personal (founding places left). */
+export const PUBLIC_GET_API = new Set(["/api/billing/founding"]);
+/** Files the landing and link previews need before anyone signs in: the site icon, share image, sitemap. */
+export function isPublicAsset(pathname: string): boolean {
+  return pathname === "/icon.svg" || pathname === "/apple-icon" || pathname === "/sitemap.xml" || pathname.startsWith("/opengraph-image") || pathname.startsWith("/landing/opengraph-image");
+}
 /** GET handlers that finish an e-mail link or OAuth round trip and create the session themselves. */
 export const PUBLIC_CALLBACKS = new Set(["/auth/confirm", "/auth/callback", "/api/auth/google"]);
 /**
@@ -21,6 +27,8 @@ export const PUBLIC_CALLBACKS = new Set(["/auth/confirm", "/auth/callback", "/ap
  * (ADR 0015). Only POST is let through here; the route itself rejects anything without the token.
  */
 export const TOKEN_PATHS = new Set(["/api/economic-calendar/sync"]);
+/** Read-only machine endpoints with their own bearer token (ADR 0029): only GET on these exact paths. */
+export const TOKEN_GET_PATHS = new Set(["/api/economic-calendar/feed"]);
 
 /**
  * Largest request body a page or API accepts (package 3): oversized bodies are refused before any work.
@@ -44,6 +52,7 @@ export function guardRequest(request: Request): RequestGuard {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
   if (method === "POST" && TOKEN_PATHS.has(url.pathname)) return { access: "machine" };
+  if ((method === "GET" || method === "HEAD") && TOKEN_GET_PATHS.has(url.pathname)) return { access: "machine" };
   // MQVault Bridge calls from a user's PC: no browser, no session. The route itself requires a valid device
   // signature (src/lib/bridge/server.ts), so only these exact paths and methods skip the session check.
   if (isDeviceSignedPath(url.pathname, method)) return { access: "machine" };
@@ -62,7 +71,7 @@ export function guardRequest(request: Request): RequestGuard {
     return { access: PUBLIC_API.has(url.pathname) ? "public" : "session" };
   }
 
-  if (PUBLIC_PAGES.has(url.pathname) || PUBLIC_CALLBACKS.has(url.pathname) || PUBLIC_INFO_PAGES.has(url.pathname)) return { access: "public" };
+  if (PUBLIC_PAGES.has(url.pathname) || PUBLIC_CALLBACKS.has(url.pathname) || PUBLIC_INFO_PAGES.has(url.pathname) || PUBLIC_GET_API.has(url.pathname) || isPublicAsset(url.pathname)) return { access: "public" };
   return { access: "session" };
 }
 

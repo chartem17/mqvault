@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
+import { outcomeCounts } from "@/lib/journal/trade-outcome";
+import { propProgress } from "@/lib/accounts/prop-progress";
 import { useTrades } from "@/hooks/use-trades";
 import { useStrategies } from "@/hooks/use-strategies";
 import { useTimezone } from "@/components/providers/timezone-provider";
@@ -8,7 +11,7 @@ import { DayDial } from "@/components/home/day-dial";
 import { WeeklySummary } from "@/components/home/weekly-report";
 import { Mt5AccountReview } from "@/components/home/mt5-account-review";
 import { Button } from "@/components/ui/primitives";
-import { dailyLossRoom, greetingFor, lastDays, summarizeToday, unmarkedTrades, type StrategyLimits } from "@/lib/dashboard/home-summary";
+import { greetingFor, lastDays, summarizeToday, unmarkedTrades, type StrategyLimits } from "@/lib/dashboard/home-summary";
 import { sessionStatus } from "@/lib/dashboard/session-status";
 import { formatDateTimeOrDash, zonedParts } from "@/lib/time/timezone";
 import { fmt } from "@/lib/journal/utils-trade";
@@ -72,7 +75,8 @@ export function HomeTab() {
     return Number.isFinite(minutes) && minutes > 0 ? minutes : null;
   }, [activeStrategy]);
   const redNews = useRedNews(now, blackoutMinutes);
-  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, limits), [visibleTrades, timezone, now, limits]);
+  const breakevenR = useBreakevenR();
+  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, limits, breakevenR), [visibleTrades, timezone, now, limits, breakevenR]);
   const days = useMemo(() => lastDays(visibleTrades, timezone, 14, now), [visibleTrades, timezone, now]);
   const unmarked = useMemo(() => unmarkedTrades(visibleTrades), [visibleTrades]);
   const recentUnmarked = useMemo(() => [...unmarked].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 5), [unmarked]);
@@ -85,8 +89,15 @@ export function HomeTab() {
   const net = known.reduce((sum, trade) => sum + (trade.net_pnl as number), 0);
   const rs = visibleTrades.filter(trade => typeof trade.result_r === "number").map(trade => trade.result_r as number);
   const avgR = rs.length ? rs.reduce((sum, value) => sum + value, 0) / rs.length : null;
-  const winRate = known.length ? known.filter(trade => (trade.net_pnl as number) > 0).length / known.length * 100 : null;
-  const room = activeAccount?.accountType === "prop" ? dailyLossRoom(activeAccount.initialBalance, activeAccount.dailyLossPercent ?? null, today.netPnl) : null;
+  const winRate = outcomeCounts(visibleTrades, breakevenR).winRate;
+  // Daily loss room: trades CLOSED today on the broker clock, limit from the balance at the start of the day (ADR 0024).
+  const propDaily = useMemo(() => {
+    if (activeAccount?.accountType !== "prop") return null;
+    const own = visibleTrades.filter(trade => trade.account_id === activeAccount.id);
+    // The firm's day follows the broker clock of the account.
+    return propProgress({ initialBalance: activeAccount.initialBalance ?? null, targetPercent: null, maxLossPercent: null, dailyLossPercent: activeAccount.dailyLossPercent ?? null, minTradingDays: null }, own, activeAccount.brokerTimezone || timezone, now).daily;
+  }, [activeAccount, visibleTrades, timezone, now]);
+  const room = propDaily ? { limit: propDaily.limit, room: propDaily.today.room } : null;
   const scope = activeAccountId === "all" ? t("All selected accounts") : activeAccount?.name ?? t("Account");
   const todayKey = zonedParts(now, timezone).date;
   /** Time in the user's zone; the weekday is added when it is not today. */

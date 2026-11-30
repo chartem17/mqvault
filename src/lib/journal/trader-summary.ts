@@ -3,6 +3,7 @@
  * Pure; days are counted in the user's time zone (ADR 0001); net and R are taken as stored (ADR 0003).
  */
 import { dayKeyOrNull } from "../time/timezone";
+import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "./trade-outcome";
 
 export type SummaryTrade = {
   symbol?: string | null;
@@ -17,7 +18,10 @@ export type SummaryTrade = {
 
 export type TraderSummary = {
   closed: number;
+  /** wins / (wins + losses), % (ADR 0023). */
   winRate: number | null;
+  /** Break-even share of closed trades, %. */
+  breakevenRate: number | null;
   averageR: number | null;
   tradingDays: number;
   firstDay: string | null;
@@ -29,10 +33,9 @@ export type TraderSummary = {
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-export function traderSummary(trades: readonly SummaryTrade[], timezone: string): TraderSummary {
+export function traderSummary(trades: readonly SummaryTrade[], timezone: string, breakevenR: number = DEFAULT_BREAKEVEN_R): TraderSummary {
   const closed = trades.filter(trade => trade.closed_at);
-  const withNet = closed.filter(trade => finite(trade.net_pnl));
-  const wins = withNet.filter(trade => (trade.net_pnl as number) > 0).length;
+  const outcomes = outcomeCounts(closed, breakevenR);
   const rs = closed.map(trade => trade.result_r).filter(finite);
   const days = new Map<string, number>();
   const symbols = new Map<string, number>();
@@ -49,7 +52,8 @@ export function traderSummary(trades: readonly SummaryTrade[], timezone: string)
   const round = (value: number) => Math.round(value * 100) / 100;
   return {
     closed: closed.length,
-    winRate: withNet.length ? round(wins / withNet.length * 100) : null,
+    winRate: outcomes.winRate,
+    breakevenRate: outcomes.breakevenRate,
     averageR: rs.length ? round(rs.reduce((sum, r) => sum + r, 0) / rs.length) : null,
     tradingDays: days.size,
     firstDay: sortedDays[0] ?? null,

@@ -31,6 +31,8 @@ export const LOGIN_PER_EMAIL: RateLimit = { name: "login-email", windowSeconds: 
 export const SIGNUP_PER_IP: RateLimit = { name: "signup-ip", windowSeconds: 3600, max: 10 };
 /** Each of these sends an e-mail, so they are the tightest. */
 export const RESET_PER_IP: RateLimit = { name: "reset-ip", windowSeconds: 3600, max: 10 };
+/** Early-access form on the landing: a few e-mails per hour from one address. */
+export const WAITLIST_PER_IP: RateLimit = { name: "waitlist-ip", windowSeconds: 3600, max: 5 };
 export const RESET_PER_EMAIL: RateLimit = { name: "reset-email", windowSeconds: 3600, max: 3 };
 export const PASSWORD_PER_USER: RateLimit = { name: "password-user", windowSeconds: 3600, max: 10 };
 

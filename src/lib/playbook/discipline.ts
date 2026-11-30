@@ -79,16 +79,23 @@ export function assessTrades(trades: readonly DisciplineTrade[], plans: readonly
 
   for (const list of byAccount.values()) {
     riskAtEntries(list, config).forEach((state, id) => expected.set(id, state.riskPct));
-    // Daily limits: the (max+1)-th entry of a day, or any entry after max losses closed that day.
+    // Daily limits: the (max+1)-th entry of a day, or any entry after max losses CLOSED that day before it —
+    // a stop of a trade opened yesterday counts too (owner decision 2026-11-29).
     const byDay = new Map<string, DisciplineTrade[]>();
     for (const trade of list) { const day = dayOf(trade.opened_at, config.timezone); if (day) byDay.set(day, [...(byDay.get(day) ?? []), trade]); }
-    for (const day of byDay.values()) {
+    const lossesByDay = new Map<string, number[]>();
+    for (const trade of list) {
+      if (!trade.closed_at || outcomeOf(trade, config.breakevenR) !== "loss") continue;
+      const day = dayOf(trade.closed_at, config.timezone);
+      if (day) lossesByDay.set(day, [...(lossesByDay.get(day) ?? []), Date.parse(trade.closed_at)]);
+    }
+    for (const [key, day] of byDay) {
       day.sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at) || a.id.localeCompare(b.id));
+      const closedLosses = lossesByDay.get(key) ?? [];
       day.forEach((trade, index) => {
         if (index >= config.maxTradesPerDay) add(trade.id, "trade_limit");
         const at = Date.parse(trade.opened_at);
-        const losses = day.filter(other => other.id !== trade.id && other.closed_at && Date.parse(other.closed_at) <= at && outcomeOf(other, config.breakevenR) === "loss").length;
-        if (losses >= config.maxLossesPerDay) add(trade.id, "loss_limit");
+        if (closedLosses.filter(time => time <= at).length >= config.maxLossesPerDay) add(trade.id, "loss_limit");
       });
     }
   }
@@ -99,7 +106,8 @@ export function assessTrades(trades: readonly DisciplineTrade[], plans: readonly
     const plan = planId ? planById.get(planId) ?? null : null;
     if (!plan) add(trade.id, "no_plan");
     if (!inEntryWindow(trade.opened_at, config)) add(trade.id, "outside_window");
-    const entry = toPrice(trade.entry_price), stop = toPrice(trade.stop_loss), take = toPrice(trade.take_profit);
+    // R:R at entry: the initial stop, not the last one (a stop moved to break-even or trailed would hide or fake a low R:R).
+    const entry = toPrice(trade.entry_price), stop = toPrice(trade.initial_stop_loss) ?? toPrice(trade.stop_loss), take = toPrice(trade.take_profit);
     const rr = planRR(trade.direction, entry, stop, take);
     if (rr !== null && rr < config.minRR && !(plan && take === null)) add(trade.id, "low_rr");
     const exception = plan?.risk_exception && plan.risk_exception !== "none" ? plan.risk_exception : trade.discipline?.exception ?? null;

@@ -1,5 +1,6 @@
 import type { JournalTrade } from "@/hooks/use-trades";
 import { DEFAULT_TIMEZONE, dayKey, monthKey, timeLabel } from "@/lib/time/timezone";
+import { DEFAULT_BREAKEVEN_R, tradeOutcome } from "./trade-outcome";
 
 function toNumber(value: unknown, fallback = 0) {
   if (typeof value === "number")
@@ -70,10 +71,11 @@ export function computeEquity(trades: JournalTrade[], tz: string = DEFAULT_TIMEZ
 export function groupByKey<K extends keyof JournalTrade>(
   trades: JournalTrade[],
   key: K,
+  breakevenR: number = DEFAULT_BREAKEVEN_R,
 ) {
   const m: Record<
     string,
-    { name: string; trades: number; pnl: number; wins: number }
+    { name: string; trades: number; pnl: number; wins: number; losses: number }
   > = {};
 
   // Closed trades only: an open trade has no result yet and would pull the win rate down.
@@ -81,13 +83,15 @@ export function groupByKey<K extends keyof JournalTrade>(
     const raw = t[key];
     const k = typeof raw === "string" && raw.trim() ? raw : "—";
 
-    if (!m[k]) m[k] = { name: k, trades: 0, pnl: 0, wins: 0 };
+    if (!m[k]) m[k] = { name: k, trades: 0, pnl: 0, wins: 0, losses: 0 };
 
     const pnl = toNumber(t.net_pnl);
 
     m[k].trades++;
     m[k].pnl += pnl;
-    if (pnl > 0) m[k].wins++;
+    const outcome = tradeOutcome(t, breakevenR);
+    if (outcome === "win") m[k].wins++;
+    else if (outcome === "loss") m[k].losses++;
   });
 
   return Object.values(m).map((x) => ({
@@ -95,7 +99,8 @@ export function groupByKey<K extends keyof JournalTrade>(
     trades: x.trades,
     pnl: +x.pnl.toFixed(2),
     wins: x.wins,
-    winRate: +((x.wins / Math.max(1, x.trades)) * 100).toFixed(1),
+    /** wins / (wins + losses), ADR 0023; null when every trade was break-even. */
+    winRate: x.wins + x.losses ? +((x.wins / (x.wins + x.losses)) * 100).toFixed(1) : null,
   }));
 }
 

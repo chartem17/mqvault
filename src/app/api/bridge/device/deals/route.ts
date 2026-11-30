@@ -1,4 +1,6 @@
 import { authenticateDevice, json, parseJson, syncPositions } from "@/lib/bridge/server";
+import { entitlementForUser } from "@/lib/billing/server";
+import { canUse } from "@/lib/billing/entitlement";
 import { parseDealsBatch } from "@/lib/bridge/device-payload";
 import { terminalAccountState } from "@/lib/bridge/account-match";
 
@@ -14,6 +16,8 @@ export async function POST(request: Request) {
   const context = await authenticateDevice(request);
   if (context instanceof Response) return context;
   const { db, device, body } = context;
+  // Automatic sync is a Pro feature (ADR 0025). The PC keeps its queue and sends it once the plan allows.
+  if (!canUse(await entitlementForUser(db, device.user_id), "bridge")) return json({ error: "plan_required" }, 402);
   const batch = parseDealsBatch(parseJson(body));
   if (!batch) return json({ error: "invalid_request" }, 400);
 

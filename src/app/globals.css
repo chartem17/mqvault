@@ -219,3 +219,7 @@ body, button, input, select, textarea, optgroup, option, table, svg text, .font-
 @keyframes ui-pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes ui-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes ui-chip-in { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* Welcome tour: the outline around the element a step talks about. */
+@keyframes tour-ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-primary) 55%, transparent); } 50% { box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-primary) 0%, transparent); } }
+.tour-ring { animation: tour-ring 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }

@@ -45,7 +45,8 @@ export function TradeDisciplineList({ trades, assessed }: { trades: JournalTrade
   const [open, setOpen] = useState<string | null>(null);
   const recent = [...trades].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 30);
   if (!recent.length) return <p className="m-0 text-sm text-muted-foreground">{t("No trades yet.")}</p>;
-  return <ul className="m-0 divide-y divide-border/60 p-0">
+  // Three rows stay in view; the rest scroll inside the card instead of stretching the page.
+  return <ul aria-label={t("Latest trades")} tabIndex={recent.length > 3 ? 0 : undefined} className={`m-0 divide-y divide-border/60 p-0 ${recent.length > 3 ? "thin-scroll max-h-[18.5rem] overflow-y-auto overscroll-contain pr-2" : ""}`}>
     {recent.map(trade => {
       const mark = assessed.get(trade.id);
       return <li key={trade.id} className="list-none space-y-2 py-3">

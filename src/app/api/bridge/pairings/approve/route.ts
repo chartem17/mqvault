@@ -1,4 +1,5 @@
 import { resolveUser } from "@/lib/auth/current-user";
+import { featureGuard } from "@/lib/billing/server";
 import { recordAudit } from "@/lib/auth/audit";
 import { json } from "@/lib/bridge/server";
 import { sha256Hex } from "@/lib/bridge/signature";
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await featureGuard(context, "bridge");
+  if (billing) return billing;
   // Service key: a pairing belongs to nobody until it is approved, and the device row is created by the server.
   // The user id comes from the verified session only.
   const { admin: db, ownerId } = context;

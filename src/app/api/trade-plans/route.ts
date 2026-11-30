@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { sanitizePlaybook, type PlaybookConfig } from "@/lib/playbook/config";
 import { dayStatus, riskState, windowAt, type PlaybookTrade } from "@/lib/playbook/engine";
 import { draftFromInput, gatePassed, matchPlans, pendingPlansToday, planFromRow, planGate, planRisk, planRR } from "@/lib/playbook/plans";
 import { zonedParts } from "@/lib/time/timezone";
+import { isMissingTable } from "@/lib/supabase/missing-table";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Postgres "undefined table": the trade_plans migration is not applied yet. */
-const MISSING_TABLE = "42P01";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const unavailable = () => json({ error: "Trade plans are not available yet", available: false }, 503);
-const TRADE_FIELDS = "id, account_id, symbol, direction, opened_at, closed_at, entry_price, stop_loss, take_profit, risk_percent, result_r, net_pnl";
+const TRADE_FIELDS = "id, account_id, symbol, direction, opened_at, closed_at, entry_price, stop_loss, initial_stop_loss, take_profit, risk_percent, result_r, net_pnl";
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   const text = await request.text();
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
   const { data, error } = await context.db.from("trade_plans").select("*").eq("user_id", context.ownerId).order("created_at", { ascending: false }).limit(1000);
-  if (error?.code === MISSING_TABLE) return json({ plans: [], available: false });
+  if (isMissingTable(error)) return json({ plans: [], available: false });
   if (error) return json({ error: "Could not load trade plans" }, 500);
   return json({ plans: (data ?? []).map(planFromRow), available: true });
 }
@@ -42,6 +43,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   const body = await readBody(request);
   if (!body) return json({ error: "Invalid plan" }, 400);
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
     db.from("journal_trades").select(`${TRADE_FIELDS}, meta`).eq("user_id", ownerId).eq("account_id", draft.account_id).order("opened_at", { ascending: false }).limit(1000),
     db.from("trade_plans").select("*").eq("user_id", ownerId).eq("account_id", draft.account_id).gte("created_at", since).limit(200),
   ]);
-  if (plansRes.error?.code === MISSING_TABLE) return unavailable();
+  if (isMissingTable(plansRes.error)) return unavailable();
   if (tradesRes.error || plansRes.error) return json({ error: "Could not check the plan" }, 500);
   const trades: PlaybookTrade[] = (tradesRes.data ?? []).map(row => {
     const meta = row.meta && typeof row.meta === "object" ? row.meta as { bridge?: { close_reason?: unknown } } : {};
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
     gate: { window: window.window?.id ?? null, local_time: window.time, entries: day.entries, losses: day.losses, risk_level: risk.level, rule_risk_pct: risk.riskPct },
   };
   const { data, error } = await db.from("trade_plans").insert(row).select("*").single();
-  if (error?.code === MISSING_TABLE) return unavailable();
+  if (isMissingTable(error)) return unavailable();
   if (error) return json({ error: "Could not save the plan" }, 500);
   return json({ plan: planFromRow(data) }, 201);
 }
@@ -91,11 +94,13 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const context = await resolveUser(request);
   if (context instanceof Response) return context;
+  const billing = await writeGuard(context);
+  if (billing) return billing;
   const { db, ownerId } = context;
   const body = await readBody(request);
   if (!body || typeof body.id !== "string" || !UUID.test(body.id)) return json({ error: "Invalid plan id" }, 400);
   const { data: current, error: readError } = await db.from("trade_plans").select("id, account_id, status").eq("id", body.id).eq("user_id", ownerId).maybeSingle();
-  if (readError?.code === MISSING_TABLE) return unavailable();
+  if (isMissingTable(readError)) return unavailable();
   if (readError) return json({ error: "Could not update the plan" }, 500);
   if (!current) return json({ error: "Plan not found" }, 404);
   const fields: Record<string, unknown> = {};
@@ -128,7 +133,7 @@ export async function DELETE(request: Request) {
   const body = await readBody(request);
   if (!body || typeof body.id !== "string" || !UUID.test(body.id)) return json({ error: "Invalid plan id" }, 400);
   const { data, error } = await context.db.from("trade_plans").delete().eq("id", body.id).eq("user_id", context.ownerId).eq("status", "cancelled").select("id");
-  if (error?.code === MISSING_TABLE) return unavailable();
+  if (isMissingTable(error)) return unavailable();
   if (error) return json({ error: "Could not delete the plan" }, 500);
   if (!data?.length) return json({ error: "Only a cancelled plan can be deleted" }, 400);
   return json({ success: true });

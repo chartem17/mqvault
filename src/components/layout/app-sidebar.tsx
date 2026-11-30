@@ -155,7 +155,7 @@ export function AppSidebar({ activeTab, onSearch }: { activeTab: TabId | null; o
         </div>}
       </div>}
 
-      <nav ref={navRef} className="sb-nav" aria-label={t("Main navigation")}>
+      <nav ref={navRef} data-tour="nav" className="sb-nav" aria-label={t("Main navigation")}>
         <span className="sb-pill" aria-hidden="true" style={pill ? { transform: `translateY(${pill.top}px)`, height: pill.height, opacity: 1 } : undefined} />
         {sections.filter(section => pages.some(page => page.section === section)).map(section => <div key={section} className={section === "main" ? "" : "mt-2"}>
           {collapsed

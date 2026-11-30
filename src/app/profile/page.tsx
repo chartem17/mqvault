@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { Hint } from "@/components/ui/hint";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -21,7 +22,8 @@ export default function ProfilePage() {
   const { trades } = useTrades();
   const { timezone } = useTimezone();
   const { intl } = useI18n();
-  const summary = useMemo(() => traderSummary(trades, timezone), [trades, timezone]);
+  const breakevenR = useBreakevenR();
+  const summary = useMemo(() => traderSummary(trades, timezone, breakevenR), [trades, timezone, breakevenR]);
   const day = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

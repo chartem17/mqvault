@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { writeGuard } from "@/lib/billing/server";
 import { recordAudit } from "@/lib/auth/audit";
 import { parseReviewChips } from "@/lib/journal/trade-review";
 import { resolveUser } from "@/lib/auth/current-user";
 import { permanentlyDeleteOwnedEntity } from "@/lib/supabase/permanent-delete";
-import { isRecord, parseStrategyRules, StrategyInputError, STRATEGY_UUID, toStrategyProfile } from "@/lib/strategy-control/strategy-storage";
+import { isRecord, parseOwnRules, parseStrategyRules, StrategyInputError, STRATEGY_UUID, toStrategyProfile } from "@/lib/strategy-control/strategy-storage";
 
 export const dynamic = "force-dynamic";
 function json(body: Record<string, unknown>, status = 200) { return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } }); }
@@ -28,7 +29,8 @@ function definitionOf(body: Record<string, unknown>) {
   if (body.definition !== undefined && !isRecord(body.definition)) throw new StrategyInputError("Invalid definition");
   const definition = isRecord(body.definition) ? body.definition : body;
   const review = parseReviewChips(definition.review);
-  return { rules: parseStrategyRules(definition.rules), ...(review.setups.length || review.mistakes.length ? { review } : {}) };
+  const custom = parseOwnRules(definition.custom);
+  return { rules: parseStrategyRules(definition.rules), ...(review.setups.length || review.mistakes.length ? { review } : {}), ...(custom.length ? { custom } : {}) };
 }
 function failure(error: unknown) {
   if (error instanceof StrategyInputError) return json({ error: error.message }, 400);
@@ -55,6 +57,8 @@ export async function POST(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (typeof body.account_id !== "string" || !STRATEGY_UUID.test(body.account_id)) return json({ error: "Choose a specific account before saving a strategy" }, 400);
     const name = nameOf(body.name);
@@ -80,6 +84,8 @@ export async function PATCH(request: Request) {
   try {
     const context = await resolveUser(request);
     if (context instanceof Response) return context;
+    const billing = await writeGuard(context);
+    if (billing) return billing;
     const body = await readBody(request);
     if (typeof body.id !== "string" || !STRATEGY_UUID.test(body.id)) return json({ error: "Invalid strategy id" }, 400);
     const fields: Record<string, unknown> = { updated_at: new Date().toISOString() };

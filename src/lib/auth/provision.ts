@@ -13,6 +13,8 @@ export type AuthIdentity = {
   emailConfirmed: boolean;
   locale?: "en" | "uk";
   timezone?: string;
+  /** Referral code the person signed up with (from sign-up metadata; validated again before use). */
+  referralCode?: string;
 };
 
 export type SignupMode = "invite" | "open";

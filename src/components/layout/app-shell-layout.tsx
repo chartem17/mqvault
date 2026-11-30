@@ -8,6 +8,9 @@ import AccountSwitcher from "@/components/accounts/account-switcher";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Shortcuts } from "@/components/layout/shortcuts";
+import { WelcomeTour } from "@/components/onboarding/welcome-tour";
+import { BillingNotices } from "@/components/billing/billing-notices";
+import { PageViews } from "@/components/analytics/page-views";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { usePreferences } from "@/components/providers/preferences-provider";
@@ -59,18 +62,21 @@ export default function AppShellLayout({ children, activeTab, pageKey }: { child
             </div>
             <div className="hidden md:block" />
             <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
-              <AccountSwitcher />
+              <div data-tour="account-switcher" className="min-w-0"><AccountSwitcher /></div>
               {/* Phone: the sidebar is hidden, so the account menu leads to the profile, settings and sign-out. */}
               <div className="flex items-center gap-2 md:hidden"><LanguageToggle /><UserMenu /></div>
             </div>
           </div>
+          <BillingNotices />
+          <PageViews />
           <div key={pageKey} className="page-enter px-3 py-4 sm:px-6 sm:py-5 xl:px-8 xl:py-6">{children}</div>
           <SiteFooter className="mt-6" />
         </main>
       </div>
       <Shortcuts />
+      <WelcomeTour />
       <CommandPalette open={search} onClose={() => setSearch(false)} />
-      <nav aria-label={t("Main navigation")} style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav data-tour="nav-phone" aria-label={t("Main navigation")} style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {TABS.map((tab) => {
           const Icon = tab.icon, active = activeTab === tab.id;
           return <Link key={tab.id} href={tabPath(tab.id)} scroll={false} aria-current={active ? "page" : undefined} className={`flex min-w-0 flex-col items-center gap-1 px-0.5 pb-2 pt-2.5 text-[10px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? "text-primary" : "text-muted-foreground"}`}>

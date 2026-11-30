@@ -27,7 +27,7 @@ test("totals, days, best/worst and the previous week", () => {
   ];
   const report = w.weeklyReport(trades, "2026-11-05", "UTC");
   assert.equal(report.start, "2026-11-02"); assert.equal(report.end, "2026-11-08");
-  assert.deepEqual(report.totals, { trades: 3, net: 70, withR: 2, totalR: 1, avgR: 0.5, winRate: 66.7 });
+  assert.deepEqual(report.totals, { trades: 3, net: 70, withR: 2, totalR: 1, avgR: 0.5, winRate: 66.67 });
   assert.deepEqual(report.previous, { trades: 1, net: -40, withR: 1, totalR: -1, avgR: -1, winRate: 0 });
   assert.deepEqual(report.days.map(d => [d.day.slice(8), d.trades, d.totalR]), [["02", 2, 1], ["03", 0, 0], ["04", 1, 0], ["05", 0, 0], ["06", 0, 0], ["07", 0, 0], ["08", 0, 0]]);
   assert.equal(report.best.id, "a"); assert.equal(report.worst.id, "b");

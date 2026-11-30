@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreakevenR } from "@/hooks/use-breakeven-r";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy } from "lucide-react";
@@ -33,7 +34,8 @@ export function WeeklySummary() {
   const { timezone } = useTimezone();
   const { t, tn } = useI18n();
   const label = useWeekLabel();
-  const report = useMemo(() => weeklyReport(visibleTrades, latestWeekWithTrades(visibleTrades, timezone), timezone), [visibleTrades, timezone]);
+  const breakevenR = useBreakevenR();
+  const report = useMemo(() => weeklyReport(visibleTrades, latestWeekWithTrades(visibleTrades, timezone), timezone, breakevenR), [visibleTrades, timezone, breakevenR]);
   return <section aria-label={t("Weekly report")} className="space-y-4">
     <h2 className="m-0 text-base font-semibold">{t("Weekly report")}</h2>
     {report.totals.trades === 0 ? <p className="m-0 text-muted-foreground">{t("No trades yet.")}</p> : <>
@@ -64,7 +66,8 @@ export function WeeklyReportView({ week }: { week: string | null }) {
   const { t, tn, intl } = useI18n();
   const label = useWeekLabel();
   const start = week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? weekStart(week) : latestWeekWithTrades(visibleTrades, timezone);
-  const report = useMemo(() => weeklyReport(visibleTrades, start, timezone), [visibleTrades, start, timezone]);
+  const breakevenR = useBreakevenR();
+  const report = useMemo(() => weeklyReport(visibleTrades, start, timezone, breakevenR), [visibleTrades, start, timezone, breakevenR]);
   const [copied, setCopied] = useState("");
   // Read the clock once per mount, not on every render (pure render; the page reloads daily anyway).
   const [nowMs] = useState(() => Date.now());
