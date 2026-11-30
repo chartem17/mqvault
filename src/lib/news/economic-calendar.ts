@@ -304,6 +304,47 @@ export function toCalendarEvent(row: NewsEventRecord): CalendarEvent {
   };
 }
 
+// ---------- feed for the owner's Telegram bot (ADR 0023) ----------
+
+/** Longest look-back for `changed_since`: older cursors re-read the whole window instead. */
+export const FEED_MAX_CHANGED_DAYS = 31;
+export type FeedQuery = CalendarQuery & { changedSince: Date | null };
+
+/**
+ * Query of `GET /api/economic-calendar/feed`: the same window, currency and impact rules as the calendar tab,
+ * plus `changed_since` (an instant; only rows updated after it) so the bot can poll for new actuals cheaply.
+ */
+export function parseFeedQuery(params: URLSearchParams, now: Date = new Date()): { query: FeedQuery } | { error: string } {
+  const parsed = parseCalendarQuery(params, now);
+  if ("error" in parsed) return parsed;
+  const raw = params.get("changed_since");
+  if (!raw) return { query: { ...parsed.query, changedSince: null } };
+  const changedSince = new Date(raw);
+  if (Number.isNaN(changedSince.getTime())) return { error: "Invalid changed_since" };
+  if (changedSince.getTime() > now.getTime() + 60_000) return { error: "changed_since is in the future" };
+  if (now.getTime() - changedSince.getTime() > FEED_MAX_CHANGED_DAYS * DAY_MS) return { error: `changed_since is limited to ${FEED_MAX_CHANGED_DAYS} days back` };
+  return { query: { ...parsed.query, changedSince } };
+}
+
+export type FeedRecord = NewsEventRecord & { updated_at: string | null; event_code: string | null; source_series_id: string | null; previous_value: number | string | null; revised_previous_value: number | string | null; unit: string | null };
+export type FeedEvent = CalendarEvent & { updatedAt: string | null; eventCode: string | null; seriesId: string | null; previousValue: number | null; revisedPreviousValue: number | null; actualValue: number | null; forecastValue: number | null; unit: string | null };
+
+/** A calendar event plus what a bot needs to detect changes and judge the release (numbers, revisions). */
+export function toFeedEvent(row: FeedRecord): FeedEvent {
+  const suspect = row.forecast_suspect === true;
+  return {
+    ...toCalendarEvent(row),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+    eventCode: row.event_code,
+    seriesId: row.source_series_id,
+    actualValue: asNumber(row.actual_value),
+    forecastValue: suspect ? null : asNumber(row.forecast_value),
+    previousValue: asNumber(row.previous_value),
+    revisedPreviousValue: asNumber(row.revised_previous_value),
+    unit: row.unit,
+  };
+}
+
 // ---------- raw MT5 values (live sync) ----------
 
 /**

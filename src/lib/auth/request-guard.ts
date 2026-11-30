@@ -21,6 +21,8 @@ export const PUBLIC_CALLBACKS = new Set(["/auth/confirm", "/auth/callback", "/ap
  * (ADR 0015). Only POST is let through here; the route itself rejects anything without the token.
  */
 export const TOKEN_PATHS = new Set(["/api/economic-calendar/sync"]);
+/** Read-only machine endpoints with their own bearer token (ADR 0023): only GET on these exact paths. */
+export const TOKEN_GET_PATHS = new Set(["/api/economic-calendar/feed"]);
 
 /**
  * Largest request body a page or API accepts (package 3): oversized bodies are refused before any work.
@@ -44,6 +46,7 @@ export function guardRequest(request: Request): RequestGuard {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
   if (method === "POST" && TOKEN_PATHS.has(url.pathname)) return { access: "machine" };
+  if ((method === "GET" || method === "HEAD") && TOKEN_GET_PATHS.has(url.pathname)) return { access: "machine" };
   // MQVault Bridge calls from a user's PC: no browser, no session. The route itself requires a valid device
   // signature (src/lib/bridge/server.ts), so only these exact paths and methods skip the session check.
   if (isDeviceSignedPath(url.pathname, method)) return { access: "machine" };

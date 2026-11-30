@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { guardRequest, unauthenticatedResponse, safeNextPath, normalizeEmail, passwordProblem, TOKEN_PATHS, PUBLIC_PAGES, PUBLIC_INFO_PAGES, PUBLIC_API } = require("../.tmp-request-guard-tests/lib/auth/request-guard.js");
+const { guardRequest, unauthenticatedResponse, safeNextPath, normalizeEmail, passwordProblem, TOKEN_PATHS, TOKEN_GET_PATHS, PUBLIC_PAGES, PUBLIC_INFO_PAGES, PUBLIC_API } = require("../.tmp-request-guard-tests/lib/auth/request-guard.js");
 
 const req = (path, method = "GET", headers = {}) => new Request(`https://vault.test${path}`, { method, headers });
 const sameOrigin = { origin: "https://vault.test", "content-type": "application/json" };
@@ -14,6 +14,10 @@ test("only POST to a token path skips the session check (the route checks its ow
   assert.equal(access("/api/economic-calendar/sync", "GET"), "session");
   assert.equal(access("/api/economic-calendar/sync", "DELETE"), "denied");
   assert.equal(access("/api/economic-calendar/sync/", "POST"), "denied", "no prefix matching");
+  assert.deepEqual([...TOKEN_GET_PATHS], ["/api/economic-calendar/feed"]);
+  assert.equal(access("/api/economic-calendar/feed", "GET"), "machine");
+  assert.equal(access("/api/economic-calendar/feed", "POST"), "denied", "the feed is read-only");
+  assert.equal(access("/api/economic-calendar/feed/x", "GET"), "session", "no prefix matching");
   assert.equal(access("/api/economic-calendar", "POST"), "denied");
 });
 
