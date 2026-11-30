@@ -9,6 +9,8 @@ export const ANALYTICS_EVENTS = [
   "account_created", "trade_added", "trades_imported",
   "upgrade_dialog_shown", "promo_applied", "referral_link_copied",
   "plan_granted",
+  // Signed-out visitors (landing, sign-up): see /api/visit.
+  "cta_clicked", "waitlist_joined",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 

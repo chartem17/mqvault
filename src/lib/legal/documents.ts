@@ -73,6 +73,7 @@ const privacy: LegalDocument = {
       msg("Security: sign-in events and security changes, with the IP address stored only as a one-way hash, and the list of computers connected to MT5 Bridge."),
       msg("Technical: error reports when something breaks, with e-mail addresses, tokens, long numbers, cookies and request bodies removed before they leave the site."),
       msg("Subscription: your plan, trial dates, records of payments (amount, currency and the payment reference), promo codes you used and the friends who signed up with your referral link."),
+      msg("Early access: the e-mail you leave on the front page, to send you an invitation; it is deleted on request."),
       msg("Usage: which pages of the app you open and a few product events (for example, finished the tour or added an account), without your trades, amounts, e-mail or anything you type. Our server sends them under a random-looking code instead of your account, without your IP address and without cookies."),
     ] },
     { heading: msg("Why we use it"), paragraphs: [

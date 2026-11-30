@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { BookOpen, ChevronDown, FileSpreadsheet, MonitorDown, PenLine, TrendingUp } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -10,6 +10,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { FOUNDING_PRICE, PLANS } from "@/lib/billing/plans";
 import { msg } from "@/lib/i18n/core";
 import { EntryGate } from "./entry-gate";
+import { trackVisit } from "@/components/analytics/visit";
 import { TradeChart } from "./trade-chart";
 import { SCENES, sceneR } from "@/lib/landing/trade-scenes";
 import "./landing.css";
@@ -225,8 +226,20 @@ function WaysIn() {
 }
 
 /* ---------- Pricing ---------- */
-function Pricing({ cta }: { cta: { href: string; label: string } }) {
+/** Founding places left, read once from the public endpoint; null while unknown. */
+function useFoundingLeft() {
+  const [places, setPlaces] = useState<{ left: number; limit: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/billing/founding").then(response => (response.ok ? response.json() : null)).then(body => { if (alive && body && typeof body.left === "number") setPlaces({ left: body.left, limit: body.limit }); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return places;
+}
+
+function Pricing({ cta }: { cta: Cta }) {
   const { t } = useI18n();
+  const places = useFoundingLeft();
   const core = [t("Journal, reviews, screenshots"), t("Full statistics in R"), t("Playbook and daily limits"), t("Prop progress"), t("Up to 2 accounts")];
   const pro = [t("Everything in Core"), t("MT5 Bridge: automatic sync"), t("Unlimited accounts"), t("News impact on your trades"), t("Telegram bot"), t("Early access to Edge Lab")];
   return <section id="pricing" aria-labelledby="pricing-title" className={`${WRAP} scroll-mt-16 py-12 sm:py-16`}>
@@ -246,10 +259,52 @@ function Pricing({ cta }: { cta: { href: string; label: string } }) {
         <ul className="m-0 mt-6 grid gap-2.5 p-0 text-sm sm:grid-cols-2">{pro.map(item => <li key={item} className="flex list-none gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />{item}</li>)}</ul>
         <div className="mt-7 rounded-2xl border border-primary/40 bg-background/40 p-4 text-sm leading-6">
           <span className="font-semibold text-primary">{t("Founding members")}</span>{" "}
-          {t("The first 50 get Pro at the Core price — {monthly}$ a month or {yearly}$ a year, for as long as they stay.", { monthly: String(FOUNDING_PRICE.monthly), yearly: String(FOUNDING_PRICE.yearly) })}
+          {t("The first {limit} get Pro at the Core price — {monthly}$ a month or {yearly}$ a year, for as long as they stay.", { limit: String(places?.limit ?? 50), monthly: String(FOUNDING_PRICE.monthly), yearly: String(FOUNDING_PRICE.yearly) })}
+          {places && <div className="mt-3">
+            <div className="flex justify-between text-xs"><span className="text-muted-foreground">{t("Places left")}</span><span className="font-semibold tabular-nums text-primary">{t("{left} of {limit}", { left: String(places.left), limit: String(places.limit) })}</span></div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${(places.left / Math.max(1, places.limit)) * 100}%` }} /></div>
+          </div>}
         </div>
-        <Link href={cta.href} className={`${primaryCta} mt-6 w-full sm:w-auto`}>{cta.label}</Link>
+        <CtaLink cta={cta} where="pricing" className={`${primaryCta} mt-6 w-full sm:w-auto`} />
       </div>
+    </div>
+  </section>;
+}
+
+/* ---------- Calls to action ---------- */
+type Cta = { href: string; label: string };
+function CtaLink({ cta, where, className }: { cta: Cta; where: string; className: string }) {
+  return <Link href={cta.href} className={className} onClick={() => trackVisit("cta_clicked", { kind: where })}>{cta.label}</Link>;
+}
+
+/** Early access while sign-up is by invitation: an e-mail goes to the waitlist the owner sends invites from. */
+function EarlyAccess() {
+  const { t, locale } = useI18n();
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState<{ status: "idle" | "busy" | "done" | "error"; text?: string }>({ status: "idle" });
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (state.status === "busy") return;
+    setState({ status: "busy" });
+    try {
+      const response = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, locale }) });
+      const body = await response.json().catch(() => ({}));
+      if (response.ok) { setState({ status: "done" }); trackVisit("waitlist_joined"); }
+      else setState({ status: "error", text: body.error ?? "Could not save. Try again later." });
+    } catch { setState({ status: "error", text: "Could not save. Try again later." }); }
+  }
+  return <section id="early-access" aria-labelledby="early-title" className={`${WRAP} scroll-mt-16 py-12 sm:py-16`}>
+    <div className="rounded-[28px] border border-primary/40 bg-[linear-gradient(160deg,color-mix(in_oklab,var(--color-primary)_12%,var(--color-card)),var(--color-card)_65%)] p-6 sm:p-10">
+      <h2 id="early-title" className="lp-display m-0 max-w-2xl text-3xl sm:text-[2.4rem]">{t("Get early access")}</h2>
+      <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">{t("We are letting traders in by invitation while the first places fill. Leave your e-mail — you get a personal link, 30 days of Pro and a shot at a founding place.")}</p>
+      {state.status === "done"
+        ? <p role="status" className="mt-6 text-base font-medium text-green">{t("You are on the list. The invite comes to this e-mail.")}</p>
+        : <form onSubmit={submit} className="mt-6 flex max-w-xl flex-col gap-3 sm:flex-row">
+            <label className="sr-only" htmlFor="early-email">{t("E-mail")}</label>
+            <input id="early-email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="min-h-12 flex-1 rounded-2xl border border-border bg-background/70 px-4 text-base outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40" />
+            <button type="submit" disabled={state.status === "busy"} className={primaryCta}>{t("Get an invite")}</button>
+          </form>}
+      {state.status === "error" && <p role="alert" className="mt-3 text-sm text-red">{t(state.text ?? "")}</p>}
     </div>
   </section>;
 }
@@ -274,10 +329,12 @@ function Faq() {
 }
 
 /** The public front page (ADR 0027): what the journal does, shown with working miniatures instead of screenshots. */
-export function LandingPage() {
+export function LandingPage({ signupOpen }: { signupOpen: boolean }) {
   const { t } = useI18n();
   const user = useCurrentUser();
-  const cta = user ? { href: "/", label: t("Open my journal") } : { href: "/signup", label: t("Start 30 days free") };
+  // Signed in → the journal; open sign-up → the form; closed beta → the early-access form below.
+  const cta: Cta = user ? { href: "/", label: t("Open my journal") } : signupOpen ? { href: "/signup", label: t("Start 30 days free") } : { href: "#early-access", label: t("Get early access") };
+  useEffect(() => { trackVisit("page_view", { path: window.location.pathname }); }, []);
   return <div className="lp-body relative">
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur">
       <div className={`${WRAP} flex h-16 items-center justify-between gap-3`}>
@@ -286,7 +343,7 @@ export function LandingPage() {
           <a href="#pricing" className="hidden rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground sm:inline">{t("Pricing")}</a>
           <LanguageToggle />
           {user ? <Link href="/" className="rounded-lg px-3 py-2 text-sm font-medium text-primary">{t("Open my journal")}</Link>
-            : <><Link href="/login" className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground">{t("Sign in")}</Link><Link href="/signup" className="hidden rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground sm:inline-flex">{t("Start free")}</Link></>}
+            : <><Link href="/login" className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground">{t("Sign in")}</Link><CtaLink cta={signupOpen ? { href: "/signup", label: t("Start free") } : { href: "#early-access", label: t("Get early access") }} where="nav" className="hidden rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground sm:inline-flex" /></>}
         </nav>
       </div>
     </header>
@@ -299,7 +356,7 @@ export function LandingPage() {
             <span className="lp-strike">{t("Just one more trade.")}</span><br />{t("Trade by your rules.")}
           </h1>
           <p className="mt-7 max-w-xl text-lg leading-8 text-muted-foreground">{t("A trading journal that knows your rules. It checks every entry against your checklist, counts what each broken rule costs in R, and keeps prop limits in sight.")}</p>
-          <div className="mt-9 flex flex-wrap gap-3"><Link href={cta.href} className={primaryCta}>{cta.label}</Link><a href="#numbers" className={quietCta}>{t("See how it counts")}</a></div>
+          <div className="mt-9 flex flex-wrap gap-3"><CtaLink cta={cta} where="hero" className={primaryCta} /><a href="#numbers" className={quietCta}>{t("See how it counts")}</a></div>
           <p className="mt-5 text-sm text-muted-foreground">{t("Try the checklist: untick a rule and take the trade anyway.")}</p>
         </div>
         <EntryGate />
@@ -323,12 +380,13 @@ export function LandingPage() {
       <WaysIn />
       <div className="border-t border-border/60" />
       <Pricing cta={cta} />
+      {!user && !signupOpen && <EarlyAccess />}
       <div className="border-t border-border/60" />
       <Faq />
 
       <section aria-labelledby="final-title" className={`${WRAP} pb-24 pt-8 text-center sm:pb-32`}>
         <h2 id="final-title" className="lp-display mx-auto m-0 max-w-4xl text-4xl sm:text-6xl">{t("Trade your system. Let the journal keep score.")}</h2>
-        <div className="mt-10 flex justify-center"><Link href={cta.href} className={primaryCta}>{cta.label}</Link></div>
+        <div className="mt-10 flex justify-center"><CtaLink cta={cta} where="final" className={primaryCta} /></div>
       </section>
     </main>
     <SiteFooter />

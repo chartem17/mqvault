@@ -67,6 +67,7 @@ CREATE FUNCTION public.vault_delete_entity(p_owner_id uuid, p_kind text, p_entit
 \ir ../supabase/migrations/20261112214306_audit_events.sql
 \ir ../supabase/migrations/20261119220215_trade_plans.sql
 \ir ../supabase/migrations/20261129212940_billing.sql
+\ir ../supabase/migrations/20261130010000_waitlist.sql
 
 -- Two users: A (owner, linked) and B (invited, linked).
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-0000000000aa', 'a@example.test'), ('00000000-0000-4000-8000-0000000000bb', 'b@example.test');
@@ -225,6 +226,8 @@ SELECT tst.denied($$INSERT INTO public.referrals (referred_user_id, referrer_use
 SELECT tst.denied('SELECT * FROM public.promo_codes', 'B cannot list promo codes');
 SELECT tst.denied('SELECT * FROM public.invite_links', 'B cannot list invite links');
 SELECT tst.denied('SELECT * FROM public.billing_settings', 'B cannot read billing settings');
+SELECT tst.denied('SELECT * FROM public.waitlist', 'B cannot read the early-access list');
+SELECT tst.denied($$INSERT INTO public.waitlist (email) VALUES ('x@example.com')$$, 'B cannot write the early-access list');
 SELECT tst.denied($$SELECT public.take_founding_place('00000000-0000-4000-8000-00000000000b')$$, 'B cannot take a founding place directly');
 SELECT tst.denied($$SELECT public.redeem_promo_code('LAUNCH20', '00000000-0000-4000-8000-00000000000b')$$, 'B cannot redeem through the database directly');
 RESET ROLE;

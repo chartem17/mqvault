@@ -13,7 +13,13 @@ export const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password"]);
  */
 export const PUBLIC_INFO_PAGES = new Set(["/landing", "/terms", "/privacy", "/cookies", "/risk-disclosure", "/unavailable"]);
 /** Sign-in endpoints: POST, same-origin JSON, no session yet. */
-export const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/signup", "/api/auth/reset", "/api/auth/logout", "/api/auth/verify", "/api/auth/resend"]);
+export const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/signup", "/api/auth/reset", "/api/auth/logout", "/api/auth/verify", "/api/auth/resend", "/api/waitlist", "/api/visit"]);
+/** Public reads for the landing page: no session, nothing personal (founding places left). */
+export const PUBLIC_GET_API = new Set(["/api/billing/founding"]);
+/** Files the landing and link previews need before anyone signs in: the site icon, share image, sitemap. */
+export function isPublicAsset(pathname: string): boolean {
+  return pathname === "/icon.svg" || pathname === "/apple-icon" || pathname === "/sitemap.xml" || pathname.startsWith("/opengraph-image") || pathname.startsWith("/landing/opengraph-image");
+}
 /** GET handlers that finish an e-mail link or OAuth round trip and create the session themselves. */
 export const PUBLIC_CALLBACKS = new Set(["/auth/confirm", "/auth/callback", "/api/auth/google"]);
 /**
@@ -62,7 +68,7 @@ export function guardRequest(request: Request): RequestGuard {
     return { access: PUBLIC_API.has(url.pathname) ? "public" : "session" };
   }
 
-  if (PUBLIC_PAGES.has(url.pathname) || PUBLIC_CALLBACKS.has(url.pathname) || PUBLIC_INFO_PAGES.has(url.pathname)) return { access: "public" };
+  if (PUBLIC_PAGES.has(url.pathname) || PUBLIC_CALLBACKS.has(url.pathname) || PUBLIC_INFO_PAGES.has(url.pathname) || PUBLIC_GET_API.has(url.pathname) || isPublicAsset(url.pathname)) return { access: "public" };
   return { access: "session" };
 }
 

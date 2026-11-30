@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const now = new Date(), since7 = new Date(now.getTime() - 7 * DAY).toISOString(), since30 = new Date(now.getTime() - 30 * DAY).toISOString();
   const settings = await db.from("billing_settings").select("*").maybeSingle();
   if (isMissingTable(settings.error)) return json({ available: false });
-  const [users, new7, new30, active, founding, revenue, promos, invites, referrals, events] = await Promise.all([
+  const [users, new7, new30, active, founding, revenue, promos, invites, referrals, events, waitlist] = await Promise.all([
     db.from("app_users").select("id", { count: "exact", head: true }),
     db.from("app_users").select("id", { count: "exact", head: true }).gte("created_at", since7),
     db.from("app_users").select("id", { count: "exact", head: true }).gte("created_at", since30),
@@ -38,6 +38,8 @@ export async function GET(request: Request) {
     db.from("invite_links").select("*").order("created_at", { ascending: false }).limit(100),
     db.from("referrals").select("referred_user_id, referrer_user_id, status, first_paid_at, rewarded_at, flags, created_at").order("created_at", { ascending: false }).limit(200),
     db.from("billing_events").select("id, user_id, kind, plan, days, amount, currency, note, created_at").order("created_at", { ascending: false }).limit(50),
+    // Early-access list (ADR 0027); empty until its migration is applied.
+    db.from("waitlist").select("email, locale, created_at, invited_at").order("created_at", { ascending: false }).limit(300),
   ]);
   const paying = active.data ?? [];
   // Who signed up with each invite link (the sign-up route records the token next to the e-mail).
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
     founding: { taken: founding.count ?? 0 },
     revenue30: (revenue.data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
     promos: promos.data ?? [], invites: (invites.data ?? []).map(row => ({ ...row, used_by: usedBy.get(row.token as string) ?? [] })),
+    waitlist: waitlist.error ? [] : waitlist.data ?? [],
     referrals: (referrals.data ?? []).map(r => ({ ...r, referred: emails.get(r.referred_user_id) ?? "", referrer: emails.get(r.referrer_user_id) ?? "" })),
     events: (events.data ?? []).map(e => ({ ...e, email: emails.get(e.user_id) ?? "" })),
   });
@@ -149,6 +152,17 @@ export async function POST(request: Request) {
       const rows = Array.from({ length: count }, () => ({ token: newInviteToken(), label, max_uses: maxUses, trial_days: trialDays, expires_at: expiresAt }));
       const { error } = await db.from("invite_links").insert(rows);
       return error ? json({ error: "Could not create the link" }, 500) : json({ ok: true, tokens: rows.map(row => row.token) });
+    }
+    case "waitlist_invite": {
+      // One personal single-use link for a person from the early-access list.
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const { data: row } = await db.from("waitlist").select("email").eq("email", email).maybeSingle();
+      if (!row) return json({ error: "Not on the early-access list" }, 404);
+      const token = newInviteToken();
+      const { error } = await db.from("invite_links").insert({ token, label: email.slice(0, 100), max_uses: 1 });
+      if (error) return json({ error: "Could not create the link" }, 500);
+      await db.from("waitlist").update({ invited_at: new Date().toISOString(), invite_token: token }).eq("email", email);
+      return json({ ok: true, token });
     }
     case "invite_toggle": {
       const token = normalizeInviteToken(body.token);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { trackVisit } from "@/components/analytics/visit";
 import Link from "next/link";
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/request-guard";
 import { getBrowserTimeZone } from "@/lib/time/timezone";
@@ -12,6 +13,8 @@ import { PasswordStrength, type OtpStatus } from "@/components/ui/otp-input";
 import { passwordStrength } from "@/lib/auth/password-strength";
 
 export default function SignupPage() {
+  // Funnel step after the landing (ADR 0026): no cookie, a random id per page load.
+  useEffect(() => { trackVisit("page_view", { path: "/signup" }); }, []);
   const { t, locale } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

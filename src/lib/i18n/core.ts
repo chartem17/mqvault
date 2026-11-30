@@ -19,6 +19,20 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
+/**
+ * First visit without a saved choice: the language the browser asks for, by its order of preference
+ * ("uk-UA,uk;q=0.9,en;q=0.8" → uk). Anything we do not have falls back to English.
+ */
+export function localeFromAcceptLanguage(header: string | null | undefined): Locale {
+  const wanted = (header ?? "").split(",").map(part => {
+    const [tag, ...params] = part.trim().toLowerCase().split(";");
+    const q = Number(params.find(param => param.trim().startsWith("q="))?.split("=")[1] ?? 1);
+    return { lang: tag.split("-")[0], q: Number.isFinite(q) ? q : 0 };
+  }).filter(item => item.lang && item.q > 0).sort((a, b) => b.q - a.q);
+  for (const { lang } of wanted) if (isLocale(lang)) return lang;
+  return DEFAULT_LOCALE;
+}
+
 export function interpolate(text: string, vars?: Vars): string {
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (match, name: string) => name in vars ? String(vars[name]) : match);

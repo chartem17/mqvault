@@ -12,7 +12,8 @@ type Promo = { code: string; percent_off: number; duration_months: number; valid
 type Invite = { token: string; label: string; max_uses: number | null; uses: number; trial_days: number | null; expires_at: string | null; active: boolean; used_by: string[] };
 type Referral = { referred_user_id: string; referred: string; referrer: string; status: string; flags: string[]; first_paid_at: string | null; created_at: string };
 type BillingEvent = { id: string; email: string; kind: string; plan: string | null; days: number | null; amount: number | null; currency: string | null; note: string | null; created_at: string };
-type Admin = { available: boolean; settings?: Settings; users?: { total: number; new7: number; new30: number }; paying?: { total: number; core: number; pro: number }; founding?: { taken: number }; revenue30?: number; promos?: Promo[]; invites?: Invite[]; referrals?: Referral[]; events?: BillingEvent[] };
+type WaitlistRow = { email: string; locale: string | null; created_at: string; invited_at: string | null };
+type Admin = { waitlist?: WaitlistRow[]; available: boolean; settings?: Settings; users?: { total: number; new7: number; new30: number }; paying?: { total: number; core: number; pro: number }; founding?: { taken: number }; revenue30?: number; promos?: Promo[]; invites?: Invite[]; referrals?: Referral[]; events?: BillingEvent[] };
 
 const field = "block space-y-1 text-xs text-muted-foreground";
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -140,6 +141,15 @@ export default function AdminPage() {
             <br /><code className="break-all text-xs text-muted-foreground">{inviteUrl(i.token)}</code></span>
           <span className="flex gap-1">{!full && i.active && <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(inviteUrl(i.token))}>{t("Copy")}</Button>}{!full && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act({ action: "invite_toggle", token: i.token, active: !i.active })}>{i.active ? t("Turn off") : t("Turn on")}</Button>}</span>
         </li>; })}</ul>
+      </Section>
+
+      <Section title={t("Early access list")}>
+        <p className="text-xs text-muted-foreground">{t("People who left an e-mail on the landing page while sign-up is by invitation. “Invite” makes a personal one-time link and copies it.")}</p>
+        {(data.waitlist ?? []).length === 0 ? <p className="mt-3 text-sm text-muted-foreground">{t("Nobody yet.")}</p> :
+        <ul className="mt-3 divide-y divide-border text-sm">{(data.waitlist ?? []).map(row => <li key={row.email} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span className="min-w-0 break-all">{row.email} <span className="text-muted-foreground">· {row.locale ?? "—"} · {date(row.created_at)}{row.invited_at ? ` · ${t("invited {date}", { date: date(row.invited_at) })}` : ""}</span></span>
+          <Button size="sm" variant={row.invited_at ? "ghost" : "secondary"} disabled={busy} onClick={() => void act({ action: "waitlist_invite", email: row.email }, body => { if (typeof body.token === "string") { const url = inviteUrl(body.token); void navigator.clipboard?.writeText(url); setFresh([body.token]); } })}>{row.invited_at ? t("New link") : t("Invite")}</Button>
+        </li>)}</ul>}
       </Section>
 
       <Section title={t("Referrals")}>
