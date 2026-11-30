@@ -13,7 +13,7 @@ test("daily trade limit drops only trades after the limit, in opening order", ()
   const cost = violationCost(trades, [{ ruleType: "max_trades_per_day", enabled: true, params: { limit: 2 } }], none);
   assert.deepEqual(cost.points.map(p => [p.tradeId, p.actualR, p.cleanR, p.violated]), [["a", 2, 2, false], ["b", 1, 1, false], ["c", 0, 1, true], ["d", 1, 2, false]]);
   assert.equal(cost.actualR, 1); assert.equal(cost.cleanR, 2); assert.equal(cost.costR, 1);
-  assert.deepEqual(cost.byRule, [{ ruleType: "max_trades_per_day", trades: 1, resultR: -1 }]);
+  assert.deepEqual(cost.byRule, [{ key: "max_trades_per_day", ruleType: "max_trades_per_day", trades: 1, resultR: -1 }]);
 });
 
 // A closed trade: opened and closed on `date` at the given times.
@@ -67,4 +67,12 @@ test("displayed totals always add up after rounding", () => {
   const cost = violationCost(trades, [{ ruleType: "max_trades_per_day", enabled: true, params: { limit: 2 } }], none);
   assert.equal(Math.round((cost.cleanR - cost.actualR) * 100), Math.round(cost.costR * 100));
   assert.equal(cost.costR, -cost.byRule[0].resultR);
+});
+
+test("own rules take part in the price of violations under their own name", () => {
+  const trades = [ct("loss", "2026-11-06", "10:00", "10:20", -1), ct("fast", "2026-11-06", "10:30", "11:00", -1), ct("ok", "2026-11-06", "12:00", "12:30", 2)];
+  const custom = [{ id: "pause", name: "Pause after a stop", enabled: true, conditions: [{ fact: "minutesSinceLoss", op: "lt", value: 30 }] }];
+  const cost = violationCost(trades, [], none, 0.1, custom);
+  assert.equal(cost.costR, 1); assert.equal(cost.violatingTrades, 1);
+  assert.deepEqual(cost.byRule, [{ key: "custom:pause", ruleType: "custom", title: "Pause after a stop", trades: 1, resultR: -1 }]);
 });

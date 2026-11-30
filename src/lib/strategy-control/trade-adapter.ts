@@ -1,6 +1,6 @@
 import type { JournalTrade } from "@/hooks/use-trades";
 import { getSessionGroup, getSessionKey } from "@/lib/time/sessions";
-import { DEFAULT_TIMEZONE, dayKey } from "@/lib/time/timezone";
+import { DEFAULT_TIMEZONE, dayKey, zonedParts } from "@/lib/time/timezone";
 import type { Trade, TradeSession } from "./types";
 function toNumber(value: string | number | null | undefined): number | null { if (value == null || value === "") return null; const num = Number(value); return Number.isFinite(num) ? num : null; }
 function normalizePair(symbol: string): string { if (!symbol) return ""; if (symbol.includes("/")) return symbol.toUpperCase(); if (/^[A-Z]{6}$/.test(symbol)) return `${symbol.slice(0, 3).toUpperCase()}/${symbol.slice(3).toUpperCase()}`; if (/^[A-Z0-9.-]+USDT$/i.test(symbol)) return `${symbol.slice(0, -4).toUpperCase()}/USDT`; return symbol.toUpperCase(); }
@@ -23,10 +23,13 @@ export function toStrategyControlTrade(trade: JournalTrade, tz: string = DEFAULT
   let session: TradeSession | null = null, sessionKey: string | null = null, sessionGroup: string | null = null;
   let date = trade.opened_at.slice(0, 10);
   let closedDate: string | null = trade.closed_at ? trade.closed_at.slice(0, 10) : null;
+  let openHour: number | null = null;
   try {
     if (trade.closed_at) closedDate = dayKey(trade.closed_at, tz);
+    const local = zonedParts(trade.opened_at, tz);
+    openHour = local.hour + local.minute / 60;
     date = dayKey(trade.opened_at, tz); sessionKey = getSessionKey(trade.opened_at); sessionGroup = getSessionGroup(trade.opened_at);
     session = sessionGroup === "asia" ? "Asia" : sessionGroup === "london" ? "London" : sessionGroup === "new_york" ? "NY" : "Other";
   } catch { /* Invalid timestamps remain unclassified. */ }
-  return { id: trade.id, accountId: trade.account_id, date, openedAt: trade.opened_at, closedAt: trade.closed_at ?? null, closedDate, pair: normalizePair(trade.symbol), market: trade.market ?? null, direction: trade.direction === "Short" ? "Short" : "Long", session, sessionKey, sessionGroup, resultR: typeof trade.result_r === "number" ? trade.result_r : null, resultUsd: typeof trade.net_pnl === "number" ? trade.net_pnl : null, grossPnl: typeof trade.gross_pnl === "number" ? trade.gross_pnl : null, netPnl: typeof trade.net_pnl === "number" ? trade.net_pnl : null, riskPct: typeof trade.risk_percent === "number" ? trade.risk_percent : null, plannedRR: derivePlannedRR(trade), emotion: mapEmotion(trade.emotion), modelConfirmed: inferModelConfirmed(trade), setup: trade.setup ?? null, mistake: trade.mistake ?? null, tags: [] };
+  return { id: trade.id, accountId: trade.account_id, date, openedAt: trade.opened_at, closedAt: trade.closed_at ?? null, closedDate, openHour, htfBias: trade.htf_bias ?? null, pair: normalizePair(trade.symbol), market: trade.market ?? null, direction: trade.direction === "Short" ? "Short" : "Long", session, sessionKey, sessionGroup, resultR: typeof trade.result_r === "number" ? trade.result_r : null, resultUsd: typeof trade.net_pnl === "number" ? trade.net_pnl : null, grossPnl: typeof trade.gross_pnl === "number" ? trade.gross_pnl : null, netPnl: typeof trade.net_pnl === "number" ? trade.net_pnl : null, riskPct: typeof trade.risk_percent === "number" ? trade.risk_percent : null, plannedRR: derivePlannedRR(trade), emotion: mapEmotion(trade.emotion), modelConfirmed: inferModelConfirmed(trade), setup: trade.setup ?? null, mistake: trade.mistake ?? null, tags: [] };
 }

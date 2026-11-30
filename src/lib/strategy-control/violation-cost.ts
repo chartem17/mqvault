@@ -1,5 +1,6 @@
 import type { RuleInstance, RuleType, Trade } from "./types";
 import { DEFAULT_BREAKEVEN_R } from "../journal/trade-outcome";
+import { evaluateCustom, tradeFacts, type CustomRule } from "./custom-rules";
 
 /**
  * Price of violations: the period as it was traded versus the same period without the trades
@@ -10,7 +11,8 @@ import { DEFAULT_BREAKEVEN_R } from "../journal/trade-outcome";
  * a day were allowed). Every other rule uses its evaluator's per-trade verdict.
  */
 export type ViolationPoint = { tradeId: string; date: string; actualR: number; cleanR: number; violated: boolean };
-export type RuleCost = { ruleType: RuleType; trades: number; resultR: number };
+/** `key`: the rule type, or `custom:<id>` with the own rule's `title`. */
+export type RuleCost = { key: string; ruleType: RuleType | "custom"; title?: string; trades: number; resultR: number };
 export type ViolationCost = {
   /** Trades with a known R, in opening order. */
   points: ViolationPoint[];
@@ -57,14 +59,19 @@ export function overDailyLimit(ruleType: "max_trades_per_day" | "max_losses_per_
   return [...byDay.values()].flatMap(list => list.slice(limit));
 }
 
-export function violationCost(trades: Trade[], rules: RuleInstance[], violations: RuleViolations, breakevenR = DEFAULT_BREAKEVEN_R): ViolationCost {
+export function violationCost(trades: Trade[], rules: RuleInstance[], violations: RuleViolations, breakevenR = DEFAULT_BREAKEVEN_R, customRules: readonly CustomRule[] = []): ViolationCost {
   const enabled = rules.filter(rule => rule.enabled);
-  const broken = new Map<string, Set<RuleType>>();
+  const own = customRules.filter(rule => rule.enabled);
+  const broken = new Map<string, Set<string>>();
+  const mark = (key: string, offenders: Trade[]) => { for (const trade of offenders) broken.set(trade.id, (broken.get(trade.id) ?? new Set()).add(key)); };
   for (const rule of enabled) {
-    const offenders = DAY_LIMIT_RULES.includes(rule.ruleType)
+    mark(rule.ruleType, DAY_LIMIT_RULES.includes(rule.ruleType)
       ? overDailyLimit(rule.ruleType as "max_trades_per_day" | "max_losses_per_day", trades, Number(rule.params.limit), breakevenR)
-      : violations(rule.ruleType, trades, rule.params);
-    for (const trade of offenders) broken.set(trade.id, (broken.get(trade.id) ?? new Set()).add(rule.ruleType));
+      : violations(rule.ruleType, trades, rule.params));
+  }
+  if (own.length) {
+    const facts = tradeFacts(trades, breakevenR);
+    for (const rule of own) mark(`custom:${rule.id}`, evaluateCustom(rule, trades, facts).broken);
   }
 
   const known = trades.filter(trade => typeof trade.resultR === "number" && Number.isFinite(trade.resultR)).sort(order);
@@ -76,9 +83,10 @@ export function violationCost(trades: Trade[], rules: RuleInstance[], violations
     return { tradeId: trade.id, date: trade.date, actualR: round(actual), cleanR: round(clean), violated };
   });
 
-  const byRule = enabled.map(rule => {
-    const list = known.filter(trade => broken.get(trade.id)?.has(rule.ruleType));
-    return { ruleType: rule.ruleType, trades: list.length, resultR: round(list.reduce((sum, trade) => sum + (trade.resultR as number), 0)) };
+  const keys: { key: string; ruleType: RuleType | "custom"; title?: string }[] = [...enabled.map(rule => ({ key: rule.ruleType, ruleType: rule.ruleType })), ...own.map(rule => ({ key: `custom:${rule.id}`, ruleType: "custom" as const, title: rule.name }))];
+  const byRule = keys.map(({ key, ruleType, title }) => {
+    const list = known.filter(trade => broken.get(trade.id)?.has(key));
+    return { key, ruleType, ...(title ? { title } : {}), trades: list.length, resultR: round(list.reduce((sum, trade) => sum + (trade.resultR as number), 0)) };
   }).filter(item => item.trades > 0).sort((a, b) => a.resultR - b.resultR);
 
   const violatingTrades = points.filter(point => point.violated).length;
@@ -92,6 +100,6 @@ export function violationCost(trades: Trade[], rules: RuleInstance[], violations
     violatingTrades,
     unknownR: trades.length - known.length,
     byRule,
-    sample: !enabled.length || !known.length ? "none" : known.length < MIN_TRADES || violatingTrades < MIN_VIOLATIONS ? "small" : "ok",
+    sample: !(enabled.length + own.length) || !known.length ? "none" : known.length < MIN_TRADES || violatingTrades < MIN_VIOLATIONS ? "small" : "ok",
   };
 }

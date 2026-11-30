@@ -1,5 +1,6 @@
 import { msg, translate, type Vars } from "../i18n/core";
-import { ruleEvaluators, ruleLibrary } from "./rule-library";
+import { ruleEvaluators, ruleLibrary, type EvaluationOutput } from "./rule-library";
+import { evaluateCustom, tradeFacts } from "./custom-rules";
 import { DEFAULT_BREAKEVEN_R, outcomeCounts } from "../journal/trade-outcome";
 import type {
   RuleFinding,
@@ -116,15 +117,28 @@ export function analyzeTrades(
 
   const checkedIds = new Set<string>();
   const violatedIds = new Set<string>();
-  const findings: RuleFinding[] = strategy.rules
-    .filter((rule) => rule.enabled)
-    .map((rule) => {
+  // Library rules and own rules end up as the same kind of finding.
+  type Source = { key: string; ruleType: RuleFinding["ruleType"]; title: string; category: string; needs: string; translatedTitle: string; evaluated: EvaluationOutput };
+  const facts = strategy.customRules?.some((rule) => rule.enabled) ? tradeFacts(trades, breakevenR) : null;
+  const sources: Source[] = [
+    ...strategy.rules.filter((rule) => rule.enabled).map((rule): Source => {
       const definition = ruleLibrary[rule.ruleType];
-      const evaluated = ruleEvaluators[rule.ruleType]({
-        trades,
-        params: rule.params,
-        breakevenR,
-      });
+      return { key: rule.ruleType, ruleType: rule.ruleType, title: definition.title, category: definition.category, needs: tr(definition.needs), translatedTitle: tr(definition.title), evaluated: ruleEvaluators[rule.ruleType]({ trades, params: rule.params, breakevenR }) };
+    }),
+    ...(strategy.customRules ?? []).filter((rule) => rule.enabled && facts).map((rule): Source => {
+      const { checked, broken } = evaluateCustom(rule, trades, facts as NonNullable<typeof facts>);
+      const brokenIds = new Set(broken.map((trade) => trade.id));
+      const known = (trade: Trade) => typeof trade.resultR === "number";
+      const affected = broken.filter(known), compliant = checked.filter((trade) => known(trade) && !brokenIds.has(trade.id));
+      const sum = (list: Trade[]) => round(list.reduce((total, trade) => total + (trade.resultR as number), 0));
+      return {
+        key: `custom:${rule.id}`, ruleType: "custom", title: rule.name, category: "custom", needs: tr(msg("the facts its conditions use")), translatedTitle: rule.name,
+        evaluated: { violations: broken.length, affectedTrades: affected.length, impactR: sum(affected), sampleSize: checked.length, compliantImpactR: sum(compliant), compliantCount: compliant.length, evidenceTrades: affected, checkedTradeIds: checked.map((trade) => trade.id), violatedTradeIds: broken.map((trade) => trade.id) },
+      };
+    }),
+  ];
+  const findings: RuleFinding[] = sources
+    .map(({ key, ruleType, title, category, needs, translatedTitle, evaluated }) => {
       evaluated.checkedTradeIds.forEach((id) => checkedIds.add(id));
       evaluated.violatedTradeIds.forEach((id) => violatedIds.add(id));
       const { status, confidence, impactStatus } = resolveStatus(
@@ -142,9 +156,10 @@ export function analyzeTrades(
         : null;
 
       return {
-        ruleType: rule.ruleType,
-        title: definition.title,
-        category: definition.category,
+        key,
+        ruleType,
+        title,
+        category,
         complianceStatus: evaluated.violations > 0 ? "violated" : "passed",
         impactStatus,
         confidence,
@@ -160,13 +175,13 @@ export function analyzeTrades(
         evidenceTrades: evaluated.evidenceTrades,
         message:
           evaluated.sampleSize === 0
-            ? tr(msg("No data: no trade in the period has what rule “{title}” needs ({needs})."), { title: tr(definition.title), needs: tr(definition.needs) })
+            ? tr(msg("No data: no trade in the period has what rule “{title}” needs ({needs})."), { title: translatedTitle, needs })
             : evaluated.violations === 0
-              ? tr(msg("No violations: rule “{title}” was followed fully."), { title: tr(definition.title) })
-              : tr(msg("Rule “{title}” was broken {violations} times ({trades} trades)."), { title: tr(definition.title), violations: evaluated.violations, trades: evaluated.affectedTrades }),
+              ? tr(msg("No violations: rule “{title}” was followed fully."), { title: translatedTitle })
+              : tr(msg("Rule “{title}” was broken {violations} times ({trades} trades)."), { title: translatedTitle, violations: evaluated.violations, trades: evaluated.affectedTrades }),
         recommendation: buildRecommendation(
           tr,
-          tr(definition.title),
+          translatedTitle,
           status,
           impactStatus,
           confidence,
