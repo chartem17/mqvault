@@ -59,10 +59,11 @@ export async function loadStrength(db: Reader, periods: readonly StrengthPeriod[
   const bars = new Map<Timeframe, Bar[]>();
   for (const timeframe of timeframes) bars.set(timeframe, await readBars(db, timeframe, now));
 
-  const results: Partial<Record<StrengthPeriod, StrengthResult>> = {};
-  for (const period of periods) {
-    results[period] = computeStrength({ bars: bars.get(PERIOD_CONFIG[period].timeframe) ?? [], quotes, now, period, zone });
-  }
+  // Iterate the fixed list (not the request's) so object keys never come from user input.
+  const results: Partial<Record<StrengthPeriod, StrengthResult>> = Object.fromEntries(
+    STRENGTH_PERIODS.filter(period => periods.includes(period))
+      .map(period => [period, computeStrength({ bars: bars.get(PERIOD_CONFIG[period].timeframe) ?? [], quotes, now, period, zone })]),
+  );
   const sync: Record<string, StrengthSync> | null = STRENGTH_PERIODS.every(period => results[period])
     ? Object.fromEntries(STRENGTH_SYMBOLS.map(symbol => [symbol, strengthSync(STRENGTH_PERIODS.map(period => results[period]?.pairs.find(pair => pair.symbol === symbol)?.score ?? null))]))
     : null;
