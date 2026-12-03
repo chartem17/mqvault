@@ -67,9 +67,12 @@ if grep -q '^Expert=' "$STARTUP"; then
 else
   die "у startup.ini немає рядка Expert= — перевір секцію [StartUp]"
 fi
-grep -q '^WebRequestUrl=.*mqvault\.vercel\.app' "$STARTUP" || echo "Увага: у startup.ini немає WebRequestUrl=https://mqvault.vercel.app"
+if ! cat "$STARTUP" "${MT5_DIR}/config/common.ini" 2>/dev/null | tr -d '\0\r' | grep -q 'mqvault\.vercel\.app'; then
+  echo "Увага: не бачу дозволу WebRequest для https://mqvault.vercel.app — перевір check-server-sync.sh"
+fi
 
 say "5/6 Перезапускаю MT5 (${SERVICE})"
+systemctl daemon-reload
 systemctl restart "$SERVICE"
 sleep 90
 
