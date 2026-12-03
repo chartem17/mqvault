@@ -100,5 +100,14 @@ systemctl daemon-reload && systemctl enable --now mt5-calendar
 - У БД: `select max(updated_at) from news_events where source = 'mt5';` — свіжий час; події на 14 днів уперед з'явились.
 - Бот: `/week` показує тиждень з MQVault (після кроку з [macro-bot-feed.md](macro-bot-feed.md)).
 
+## 7. Сила валют — другий робот (ADR 0030)
+Той самий термінал, окремий робот `MQVault_MarketSync` ([currency-strength.md](../features/currency-strength.md)). Порядок:
+1. Власник погоджує й застосовує міграцію `20261203200000_market_feed.sql`.
+2. Vercel → Environment Variables: `MARKET_SYNC_TOKEN` (новий, ≥ 32 символи, напр. `openssl rand -hex 32`; не той, що в календаря). `MARKET_BROKER_ZONE` не задавати — для MetaQuotes-Demo підходить типовий `FX/NewYork+7`. Redeploy.
+3. Скопіювати `tools/mt5/MQVault_MarketSync.mq5` у `…/MetaTrader 5/MQL5/Experts/`, скомпілювати (MetaEditor на ПК → `.ex5`, або `wine metaeditor64.exe /compile:…`).
+4. MT5 запускає один робот через `[StartUp]`; другий кріпиться до іншого графіка. Найпростіше — один раз відкрити термінал через VNC/RDP, додати графік EURUSD H1, причепити `MQVault_MarketSync` з токеном і зберегти профіль (термінал відновить його після перезапуску). `WebRequestUrl=https://mqvault.vercel.app` уже дозволяє обидва ендпоінти.
+5. Перевірка: на графіку коментар «Last OK … candles sent: ~11000» після backfill; у БД `select count(*), max(open_time) from market_bars group by timeframe;` і `select max(quote_time) from market_quotes;` — свіжі; `GET /api/market/strength?period=D` (увійшовши власником) повертає оцінки.
+6. Пам'ять: після доби — `free -h` і `systemctl status mt5-calendar`; 29 символів у Market Watch додають небагато. Якщо бот почне пригальмовувати — перенести `MQVault_MarketSync` на ПК (інші адреса/токен не потрібні).
+
 ## Якщо не вийде
 Нічого не ламається: робот MT5 лишається на ПК (як було), бот бере календар із Forex Factory. Імовірні причини — нестача пам'яті (тоді `free -h` і `journalctl -u mt5-calendar`) або вимога брокера до нової версії терміналу (оновлюється сам при старті).
