@@ -63,13 +63,9 @@ export async function loadStrength(db: Reader, periods: readonly StrengthPeriod[
   for (const period of periods) {
     results[period] = computeStrength({ bars: bars.get(PERIOD_CONFIG[period].timeframe) ?? [], quotes, now, period, zone });
   }
-  let sync: Record<string, StrengthSync> | null = null;
-  if (STRENGTH_PERIODS.every(period => results[period])) {
-    sync = {};
-    for (const symbol of STRENGTH_SYMBOLS) {
-      sync[symbol] = strengthSync(STRENGTH_PERIODS.map(period => results[period]?.pairs.find(pair => pair.symbol === symbol)?.score ?? null));
-    }
-  }
+  const sync: Record<string, StrengthSync> | null = STRENGTH_PERIODS.every(period => results[period])
+    ? Object.fromEntries(STRENGTH_SYMBOLS.map(symbol => [symbol, strengthSync(STRENGTH_PERIODS.map(period => results[period]?.pairs.find(pair => pair.symbol === symbol)?.score ?? null))]))
+    : null;
   const lastQuoteAt = quotes.length ? Math.max(...quotes.map(quote => quote.time)) : null;
   return { zone, generatedAt: now, lastQuoteAt, quotes, periods: results, sync };
 }
