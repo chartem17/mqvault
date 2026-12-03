@@ -68,7 +68,7 @@ CREATE FUNCTION public.vault_delete_entity(p_owner_id uuid, p_kind text, p_entit
 \ir ../supabase/migrations/20261119220215_trade_plans.sql
 \ir ../supabase/migrations/20261129212940_billing.sql
 \ir ../supabase/migrations/20261130010000_waitlist.sql
-\ir ../supabase/migrations/20261203200000_market_feed.sql
+\ir ../supabase/migrations/20261203193530_market_feed.sql
 
 -- Two users: A (owner, linked) and B (invited, linked).
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-0000000000aa', 'a@example.test'), ('00000000-0000-4000-8000-0000000000bb', 'b@example.test');

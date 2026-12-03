@@ -64,7 +64,7 @@ app_users ─┬─< accounts ─┬─< journal_trades ─┬─< strategy_chec
 | `20261108171403 news_events_calendar_fields` | застосовано 2026-11-08 за погодженням власника (гілка `feat/economic-calendar`): поля календаря MT5, числові значення, `license_scope`, RPC `import_news_events` ([ADR 0013](../decisions/0013-economic-calendar-source.md)) |
 | `20261108204347 mt5_bridge` | таблиці `bridge_*` і лічильник лімітів для MQVault Bridge (ADR 0016) |
 | `20261111182306 user_auth` | застосовано 2026-11-11 за погодженням власника (гілка `feat/user-auth`): `app_users.auth_user_id`, `beta_invites`, єдиний власник; усі права на `public` забрано в `anon`/`authenticated` (ADR 0017) |
-| `20261203200000 market_feed` | **не застосовано** (чекає погодження власника): `market_quotes`, `market_bars`, RLS лише читання власником (ADR 0030) |
+| `20261203193530 market_feed` | застосовано 2026-12-03 за погодженням власника (гілка `feat/currency-strength`): `market_quotes`, `market_bars`, RLS лише читання власником (ADR 0030). Перевірено: RLS увімкнено, по одній політиці, `anon` без прав, `authenticated` лише SELECT |
 
 Що лишається:
 

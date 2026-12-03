@@ -101,13 +101,25 @@ systemctl daemon-reload && systemctl enable --now mt5-calendar
 - Бот: `/week` показує тиждень з MQVault (після кроку з [macro-bot-feed.md](macro-bot-feed.md)).
 
 ## 7. Сила валют — другий робот (ADR 0030)
-Той самий термінал, окремий робот `MQVault_MarketSync` ([currency-strength.md](../features/currency-strength.md)). Порядок:
-1. Власник погоджує й застосовує міграцію `20261203200000_market_feed.sql`.
-2. Vercel → Environment Variables: `MARKET_SYNC_TOKEN` (новий, ≥ 32 символи, напр. `openssl rand -hex 32`; не той, що в календаря). `MARKET_BROKER_ZONE` не задавати — для MetaQuotes-Demo підходить типовий `FX/NewYork+7`. Redeploy.
-3. Скопіювати `tools/mt5/MQVault_MarketSync.mq5` у `…/MetaTrader 5/MQL5/Experts/`, скомпілювати (MetaEditor на ПК → `.ex5`, або `wine metaeditor64.exe /compile:…`).
-4. MT5 запускає один робот через `[StartUp]`; другий кріпиться до іншого графіка. Найпростіше — один раз відкрити термінал через VNC/RDP, додати графік EURUSD H1, причепити `MQVault_MarketSync` з токеном і зберегти профіль (термінал відновить його після перезапуску). `WebRequestUrl=https://mqvault.vercel.app` уже дозволяє обидва ендпоінти.
-5. Перевірка: на графіку коментар «Last OK … candles sent: ~11000» після backfill; у БД `select count(*), max(open_time) from market_bars group by timeframe;` і `select max(quote_time) from market_quotes;` — свіжі; `GET /api/market/strength?period=D` (увійшовши власником) повертає оцінки.
-6. Пам'ять: після доби — `free -h` і `systemctl status mt5-calendar`; 29 символів у Market Watch додають небагато. Якщо бот почне пригальмовувати — перенести `MQVault_MarketSync` на ПК (інші адреса/токен не потрібні).
+Той самий термінал, окремий робот `MQVault_MarketSync` ([currency-strength.md](../features/currency-strength.md)). Ендпоінт `/api/market/sync` працює на `mqvault.vercel.app` лише після злиття PR у `main` — до цього робот отримуватиме 404.
+
+**Чому через профіль.** `[StartUp]` у `startup.ini` запускає лише одного робота. Тому обидва роботи (календар і сила валют) кладемо в профіль графіків, а `[StartUp]` прибираємо — термінал відкриває профіль сам. Профіль зручно зібрати в MT5 на ПК (з екраном) і скопіювати на сервер.
+
+1. Міграція `20261203193530_market_feed.sql` — застосована 2026-12-03.
+2. **Токен.** На сервері: `openssl rand -hex 32` → це `MARKET_SYNC_TOKEN` (не той, що в календаря). Vercel → проєкт → Settings → Environment Variables → `MARKET_SYNC_TOKEN` (Production) → Save → Redeploy. `MARKET_BROKER_ZONE` не задавати — для MetaQuotes-Demo підходить типовий `FX/NewYork+7`.
+3. **Компіляція на ПК.** MetaEditor → відкрити `tools/mt5/MQVault_MarketSync.mq5` → Compile → `MQVault_MarketSync.ex5` (лежить у `MQL5/Experts/`; теку відкриває Файл → Відкрити каталог даних).
+4. **Профіль на ПК.** У MT5 на ПК: закрити всі графіки → відкрити EURUSD H1 і причепити `MQVault_CalendarSync` (параметри як у `mqvault.set`) → відкрити ще один EURUSD H1 і причепити `MQVault_MarketSync` (InpToken = новий токен) → Файл → Профілі → Зберегти як `Server`. Одразу після цього перемкнути ПК на інший профіль, щоб ПК не слав дані паралельно з сервером.
+5. **Копіювання на сервер** (`scp` з ПК, потім `chown -R mt5:mt5` і права `600` на файли з токенами):
+   - `MQL5/Experts/MQVault_MarketSync.ex5` → `…/MetaTrader 5/MQL5/Experts/`
+   - теку `MQL5/Profiles/Charts/Server/` → `…/MetaTrader 5/MQL5/Profiles/Charts/Server/`
+   - На ПК видалити теку профілю `Server` (у ній токени).
+6. **startup.ini.** Прибрати секцію `[StartUp]` (рядки `Expert=`, `ExpertParameters=`, `Symbol=`, `Period=`), лишити `[Common]` і `[Experts]`. У `mt5-calendar.service` до `ExecStart` додати `/profile:Server`: `… terminal64.exe /portable /config:startup.ini /profile:Server`. `WebRequestUrl=https://mqvault.vercel.app` уже покриває обидва ендпоінти. `systemctl daemon-reload && systemctl restart mt5-calendar`.
+7. **Перевірка.**
+   - Лог: `…/MetaTrader 5/MQL5/Logs/<дата>.log` — `MQVault market sync: backfill sent ~11000 candles` і `MQVault sync:` календаря; помилок WebRequest нема. Кожен робот має з'явитись **один раз** (якщо двічі — у профілі зайвий графік).
+   - БД: `select timeframe, count(*), max(open_time) from market_bars group by 1;` (~8,5 тис. H1, ~2,4 тис. D1), `select max(quote_time) from market_quotes;` — свіжий у торговий час.
+   - Сайт (увійшовши власником): `/api/market/strength?period=D` — оцінки пар.
+   - Через добу: `free -h`, `systemctl status mt5-calendar`; бот не гальмує.
+8. **Відкат.** Повернути `[StartUp]` з календарем і прибрати `/profile:Server` — сервер працює як раніше. Запасний варіант: `MQVault_MarketSync` на ПК (той самий токен і адреса).
 
 ## Якщо не вийде
 Нічого не ламається: робот MT5 лишається на ПК (як було), бот бере календар із Forex Factory. Імовірні причини — нестача пам'яті (тоді `free -h` і `journalctl -u mt5-calendar`) або вимога брокера до нової версії терміналу (оновлюється сам при старті).

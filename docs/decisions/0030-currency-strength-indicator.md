@@ -21,4 +21,4 @@
 - Ліцензія даних MT5 — як у календаря: лише приватно, поки бета закрита.
 
 ## Де в коді
-`src/lib/market/currency-strength.ts` (розрахунок), `src/lib/market/market-sync.ts` (розбір запиту робота), `src/lib/market/market-feed.ts` (читання й `loadStrength`), `src/app/api/market/sync/route.ts`, `src/app/api/market/strength/route.ts`, `src/lib/auth/request-guard.ts` (`TOKEN_PATHS`), `tools/mt5/MQVault_MarketSync.mq5`, `supabase/migrations/20261203200000_market_feed.sql`; тести `tests/currency-strength.test.mjs`, `tests/request-guard.test.mjs`, `tests/api-route-guard.test.mjs`, `tests/rls-user-isolation.sql`.
+`src/lib/market/currency-strength.ts` (розрахунок), `src/lib/market/market-sync.ts` (розбір запиту робота), `src/lib/market/market-feed.ts` (читання й `loadStrength`), `src/app/api/market/sync/route.ts`, `src/app/api/market/strength/route.ts`, `src/lib/auth/request-guard.ts` (`TOKEN_PATHS`), `tools/mt5/MQVault_MarketSync.mq5`, `supabase/migrations/20261203193530_market_feed.sql`; тести `tests/currency-strength.test.mjs`, `tests/request-guard.test.mjs`, `tests/api-route-guard.test.mjs`, `tests/rls-user-isolation.sql`.
