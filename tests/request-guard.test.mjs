@@ -9,7 +9,10 @@ const sameOrigin = { origin: "https://vault.test", "content-type": "application/
 const access = (...args) => guardRequest(req(...args)).access;
 
 test("only POST to a token path skips the session check (the route checks its own token)", () => {
-  assert.deepEqual([...TOKEN_PATHS], ["/api/economic-calendar/sync"]);
+  assert.deepEqual([...TOKEN_PATHS], ["/api/economic-calendar/sync", "/api/market/sync"]);
+  assert.equal(access("/api/market/sync", "POST"), "machine");
+  assert.equal(access("/api/market/sync", "GET"), "session");
+  assert.equal(access("/api/market/strength", "GET"), "session", "the indicator itself needs the owner's session");
   assert.equal(access("/api/economic-calendar/sync", "POST"), "machine");
   assert.equal(access("/api/economic-calendar/sync", "GET"), "session");
   assert.equal(access("/api/economic-calendar/sync", "DELETE"), "denied");

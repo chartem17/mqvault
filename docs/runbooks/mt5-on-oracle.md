@@ -100,5 +100,28 @@ systemctl daemon-reload && systemctl enable --now mt5-calendar
 - У БД: `select max(updated_at) from news_events where source = 'mt5';` — свіжий час; події на 14 днів уперед з'явились.
 - Бот: `/week` показує тиждень з MQVault (після кроку з [macro-bot-feed.md](macro-bot-feed.md)).
 
+## 7. Сила валют — `MQVault_ServerSync` замість календарного робота (ADR 0030)
+`[StartUp]` запускає лише одного робота, тому на сервері календар і фід сили валют працюють в одному: `tools/mt5/MQVault_ServerSync.mq5` (логіка й параметри календаря ті самі, що в `MQVault_CalendarSync`, тож `mqvault.set` лишається; фід — `MQVault_MarketCore.mqh`). Частини незалежні: якщо фід не стартує, календар працює. Ендпоінт `/api/market/sync` працює на `mqvault.vercel.app` лише після злиття PR у `main` — до того робот повторює спроби кожні 5 с і нічого не ламає.
+
+1. Міграція `20261203193530_market_feed.sql` — застосована 2026-12-03.
+2. `MARKET_SYNC_TOKEN` у Vercel (Production + Preview, sensitive) — додано 2026-12-03. Новий токен: `openssl rand -hex 32` → оновити у Vercel → повторити крок 3 з новим значенням.
+3. **Встановлення одним рядком** (на сервері, з SSH): `curl -fsSL https://raw.githubusercontent.com/chartem17/mqvault/main/tools/mt5/install-server-sync.sh | sudo MARKET_SYNC_TOKEN=<токен> bash` (до злиття — з `MQVAULT_BRANCH=feat/currency-strength` після `sudo`). Скрипт `tools/mt5/install-server-sync.sh`: завантажує робота з GitHub, компілює MetaEditor-ом під Wine, додає `InpMarketToken` у `mqvault.set` (UTF-8 або UTF-16 — як було), міняє `Expert=` у `startup.ini`, перезапускає `mt5-calendar` і показує лог. Перед змінами робить копії `*.bak-<час>`, у кінці друкує команду відкату. Повторний запуск безпечний.
+4. **Перевірка.**
+   - Вивід скрипту: компіляція `0 errors`; у лозі `MQVault market sync: backfill sent ~11000 candles` (після злиття PR) і `MQVault sync:` календаря.
+   - БД: `select timeframe, count(*), max(open_time) from market_bars group by 1;` (~8,5 тис. H1, ~2,4 тис. D1), `select max(quote_time) from market_quotes;` — свіжий у торговий час.
+   - Сайт (увійшовши власником): `/api/market/strength?period=D` — оцінки пар.
+   - Через добу: `free -h`, `systemctl status mt5-calendar`; бот не гальмує.
+5. **Відкат** — команда з кінця виводу скрипту (повертає `startup.ini` і `mqvault.set`), або вручну `Expert=MQVault_CalendarSync` у `startup.ini`. Запасний варіант для фіду: `MQVault_MarketSync.mq5` (окремий робот) на ПК з тим самим токеном.
+
+## 8. MT5 перезапускається по колу (LiveUpdate) — випадок 2026-12-03
+**Ознаки:** `systemctl status mt5-calendar` — `activating (auto-restart)`, `NRestarts` росте; у лозі терміналу кожні ~35 с `LiveUpdate start …\liveupdate\terminal64.exe /update` → `Terminal exit with code 0`. MT5 знайшов нову збірку, запускає оновлювач і виходить; systemd вважає сервіс завершеним і вбиває оновлювач, а під Wine оновлювач і сам зависає. Календар і фід у цей час не працюють (2026-12-03 — з 10:18 до 21:22 UTC).
+
+**Лікування** (скрипти в `tools/mt5/`, усі через `curl … | sudo bash`):
+- `clear-liveupdate.sh` — переносить застрягле оновлення (`AppData/Roaming/MetaQuotes/Terminal/*/liveupdate`) у `*.stuck-<час>` і запускає сервіс. Цього вистачило.
+- `guard-liveupdate.sh` — запобіжник: `ExecStartPre=/usr/local/bin/mt5-skip-liveupdate` (drop-in `skip-liveupdate.conf`) прибирає оновлення перед кожним стартом, тож MT5 лишається на встановленій збірці.
+- Нова збірка — свідомо, офіційним установником: `reinstall-server-mt5.sh` (копія налаштувань у `/home/mt5/mt5-backup-<час>.tar.gz`).
+- Діагностика без змін: `check-server-sync.sh`; `sudo journalctl -u mt5-calendar -n 40 --no-pager`.
+- Скрипти не стосуються бота: зупиняють лише процеси користувача `mt5`.
+
 ## Якщо не вийде
 Нічого не ламається: робот MT5 лишається на ПК (як було), бот бере календар із Forex Factory. Імовірні причини — нестача пам'яті (тоді `free -h` і `journalctl -u mt5-calendar`) або вимога брокера до нової версії терміналу (оновлюється сам при старті).

@@ -15,7 +15,7 @@
 | Шар | Де | Відповідальність |
 |---|---|---|
 | Маршрути | `src/app/` | Розділи робочого простору — група `(workspace)` зі спільним каркасом: `/home`, `/overview`, `/journal`, `/strategy-control`, `/market`, `/calendar`; `/` — стартова сторінка (Головна або розділ із «Стартової сторінки»). Старі `/?tab=…` middleware перенаправляє (308) на нову адресу (`lib/navigation/workspace-routes.ts`). Публічні: `/login`, `/signup`, `/forgot-password`, юридичні тексти (`/terms`, `/privacy`, `/cookies`, `/risk-disclosure`) і `/unavailable`; усі серверні ендпоінти в `src/app/api/` |
-| Доступ | `src/proxy.ts` (колишній `middleware.ts`, перейменовано під Next.js 16), `src/lib/auth/` | Сесія Supabase Auth для всіх сторінок і API, крім сторінок входу й машинних ендпоінтів; `resolveUser()` визначає користувача в кожному маршруті (див. [ADR 0017](../decisions/0017-user-accounts-supabase-auth.md)); перенаправляє `DELETE /api/accounts` і `DELETE /api/journal/trades` на `/api/deletions`. Виняток — `TOKEN_PATHS` (`POST /api/economic-calendar/sync`, власний токен, [ADR 0015](../decisions/0015-calendar-sync-from-owner-mt5.md)) |
+| Доступ | `src/proxy.ts` (колишній `middleware.ts`, перейменовано під Next.js 16), `src/lib/auth/` | Сесія Supabase Auth для всіх сторінок і API, крім сторінок входу й машинних ендпоінтів; `resolveUser()` визначає користувача в кожному маршруті (див. [ADR 0017](../decisions/0017-user-accounts-supabase-auth.md)); перенаправляє `DELETE /api/accounts` і `DELETE /api/journal/trades` на `/api/deletions`. Виняток — `TOKEN_PATHS` (`POST /api/economic-calendar/sync`, власний токен, [ADR 0015](../decisions/0015-calendar-sync-from-owner-mt5.md); `POST /api/market/sync`, [ADR 0030](../decisions/0030-currency-strength-indicator.md)) |
 | UI | `src/components/` | Екрани-вкладки (`tabs/`), фічі (`overview/`, `accounts/`, `journal/`, `strategy-control/`, `home/`, `settings/`), каркас (`layout/`), контексти (`providers/`), спільні примітиви (`ui/`) |
 | Стан і дані на клієнті | `src/hooks/` | `use-trades` (угоди й рахунки), `use-strategies`, `use-dashboard-layout`, `use-journal-layout`, `use-instruments`, `use-market-quotes`, `use-mt5` (вимкнений), `use-media-query` |
 | Доменна логіка | `src/lib/<домен>/` | Чисті функції без React: розрахунки, парсинг, правила. Тут живуть тести |
@@ -50,6 +50,7 @@ src/
       auth/                     login, signup, reset, password, logout, google
       me/                       хто увійшов і які розділи бети йому доступні
       instruments/, market/quotes/, news/     ринок, котирування, економічні новини
+      market/sync/, market/strength/          фід MT5 із сервера (машинний токен) і сила валют D/W/M (ADR 0030)
       mt5/{health,history,positions}/         виведені з експлуатації (повертають відповідь про retirement)
   components/
     tabs/             home, overview, journal, strategy-control, market, calendar — по одній вкладці
@@ -68,7 +69,7 @@ src/
     journal/          фільтри, фокус за ID, розкладка колонок, статистика (drawdown, R), форматування угод
     dashboard/        розкладка і реєстр віджетів, «Сьогодні», круговий день
     time/             пояс користувача, торгові сесії, календарні періоди
-    market/           інструменти, котирування, watchlist, retirement MT5
+    market/           інструменти, котирування, watchlist, retirement MT5, сила валют (currency-strength, market-sync, market-feed)
     news/             економічний календар (CSV MT5 → news_events, значення, «сюрприз») і зв'язки угод із новинами
     auth/             правила доступу й CSRF, поточний користувач, створення робочого простору, ліміти входу
     strategy-control/ рушій правил, бібліотека правил, збереження, адаптер угод
@@ -105,7 +106,7 @@ docs/                 ця документація
 
 ## Середовище
 
-Змінні: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (або стара назва `…_ANON_KEY`), `SUPABASE_SECRET_KEY` (лише сервер), `VAULT_SITE_ORIGIN`; необов'язкові `MAINTENANCE_MODE=1` (усі сторінки показують «сервіс недоступний» з 503, API — 503 JSON), `AUTH_SIGNUP_MODE`, `NEXT_PUBLIC_AUTH_GOOGLE`, `CALENDAR_SYNC_TOKEN`, `CALENDAR_FEED_TOKEN` (календар для бота власника, ADR 0029), `POSTHOG_KEY` / `ANALYTICS_SALT` (аналітика, ADR 0026), `SITE_INDEXING=1` і `NEXT_PUBLIC_SITE_URL` (індексація й адреса сайту для прев'ю посилань, ADR 0027) (повний перелік — [runbooks/user-auth-rollout.md](../runbooks/user-auth-rollout.md)). Значень у репозиторії немає; `.env*` у `.gitignore`.
+Змінні: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (або стара назва `…_ANON_KEY`), `SUPABASE_SECRET_KEY` (лише сервер), `VAULT_SITE_ORIGIN`; необов'язкові `MAINTENANCE_MODE=1` (усі сторінки показують «сервіс недоступний» з 503, API — 503 JSON), `AUTH_SIGNUP_MODE`, `NEXT_PUBLIC_AUTH_GOOGLE`, `CALENDAR_SYNC_TOKEN`, `CALENDAR_FEED_TOKEN` (календар для бота власника, ADR 0029), `MARKET_SYNC_TOKEN` і `MARKET_BROKER_ZONE` (фід сили валют, ADR 0030), `POSTHOG_KEY` / `ANALYTICS_SALT` (аналітика, ADR 0026), `SITE_INDEXING=1` і `NEXT_PUBLIC_SITE_URL` (індексація й адреса сайту для прев'ю посилань, ADR 0027) (повний перелік — [runbooks/user-auth-rollout.md](../runbooks/user-auth-rollout.md)). Значень у репозиторії немає; `.env*` у `.gitignore`.
 
 Деплой: Vercel, проєкт підключений до цього репозиторію. Production-гілка — `main` (перевірити в налаштуваннях Vercel, див. roadmap). База: Supabase, проєкт `mqvault-dev`. Preview-деплої користуються тією самою БД, тому не ізолюють дані.
 
