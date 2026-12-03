@@ -68,6 +68,7 @@ CREATE FUNCTION public.vault_delete_entity(p_owner_id uuid, p_kind text, p_entit
 \ir ../supabase/migrations/20261119220215_trade_plans.sql
 \ir ../supabase/migrations/20261129212940_billing.sql
 \ir ../supabase/migrations/20261130010000_waitlist.sql
+\ir ../supabase/migrations/20261203200000_market_feed.sql
 
 -- Two users: A (owner, linked) and B (invited, linked).
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-0000000000aa', 'a@example.test'), ('00000000-0000-4000-8000-0000000000bb', 'b@example.test');
@@ -86,6 +87,8 @@ INSERT INTO public.bridge_terminal_accounts (id, user_id, device_id, account_id,
 INSERT INTO public.bridge_deals VALUES ('00000000-0000-4000-8000-0000000000a5', 1, 5);
 INSERT INTO public.news_events (id, title) VALUES ('00000000-0000-4000-8000-0000000000e1', 'NFP');
 INSERT INTO public.market_instruments (symbol) VALUES ('EURUSD');
+INSERT INTO public.market_quotes (symbol, bid, ask, quote_time) VALUES ('EURUSD', 1.08, 1.0801, now());
+INSERT INTO public.market_bars (symbol, timeframe, open_time, open, high, low, close) VALUES ('EURUSD', 'H1', date_trunc('hour', now()), 1.08, 1.081, 1.079, 1.0805);
 INSERT INTO public.trade_news_links (trade_id, news_event_id) VALUES ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000e1');
 INSERT INTO public.beta_invites (email) VALUES ('c@example.test');
 INSERT INTO public.audit_events (user_id, action, method) VALUES ('00000000-0000-4000-8000-00000000000a', 'sign_in', 'password');
@@ -126,6 +129,9 @@ SELECT tst.expect((SELECT count(*) = 0 FROM (SELECT id FROM public.bridge_device
 SELECT tst.expect((SELECT count(*) = 0 FROM public.trade_news_links) AND (SELECT count(*) = 0 FROM public.news_impact_stats), 'B sees no trade links or stats of A');
 SELECT tst.expect((SELECT count(*) = 0 FROM public.news_events), 'calendar stays with the owner during the beta');
 SELECT tst.expect((SELECT count(*) = 1 FROM public.market_instruments), 'instruments are shared');
+SELECT tst.expect((SELECT count(*) = 0 FROM public.market_quotes) AND (SELECT count(*) = 0 FROM public.market_bars), 'the market feed stays with the owner during the beta');
+SELECT tst.denied($$INSERT INTO public.market_quotes (symbol, bid, ask, quote_time) VALUES ('GBPUSD', 1, 1, now())$$, 'B writes market quotes');
+SELECT tst.denied($$DELETE FROM public.market_bars$$, 'B deletes market candles');
 SELECT tst.expect((SELECT count(*) = 0 FROM public.audit_events), 'B sees no security events of A');
 SELECT tst.denied($$INSERT INTO public.audit_events (user_id, action) VALUES ('00000000-0000-4000-8000-00000000000b', 'sign_in')$$, 'B forges a security event');
 SELECT tst.denied($$DELETE FROM public.audit_events$$, 'B erases security events');
@@ -182,6 +188,8 @@ SELECT set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000
 SELECT tst.expect((SELECT name = 'A prop' FROM public.accounts) AND (SELECT net_pnl = 10 FROM public.journal_trades), 'A''s account and trade are intact');
 SELECT tst.expect((SELECT count(*) = 1 FROM public.strategy_rules) AND (SELECT count(*) = 1 FROM (SELECT id, name, last_seen_at FROM public.bridge_devices) d) AND (SELECT count(*) = 1 FROM public.bridge_deals) AND (SELECT trades = 1 FROM public.news_impact_stats), 'A sees own strategy, deals and stats');
 SELECT tst.expect((SELECT count(*) = 1 FROM public.news_events), 'the owner sees the calendar');
+SELECT tst.expect((SELECT count(*) = 1 FROM public.market_quotes) AND (SELECT count(*) = 1 FROM public.market_bars), 'the owner sees the market feed');
+SELECT tst.denied($$UPDATE public.market_quotes SET bid = 2$$, 'not even the owner writes the feed through the API');
 SELECT tst.expect((SELECT count(*) = 1 FROM public.audit_events), 'A sees own security events');
 SELECT tst.expect((SELECT count(*) = 1 AND bool_and(trade_id = '00000000-0000-4000-8000-0000000000a2') FROM public.trade_plans), 'A''s plan is intact and linked');
 SELECT tst.denied($$UPDATE public.audit_events SET action = 'sign_in'$$, 'A cannot rewrite own log');
