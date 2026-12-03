@@ -113,5 +113,15 @@ systemctl daemon-reload && systemctl enable --now mt5-calendar
    - Через добу: `free -h`, `systemctl status mt5-calendar`; бот не гальмує.
 5. **Відкат** — команда з кінця виводу скрипту (повертає `startup.ini` і `mqvault.set`), або вручну `Expert=MQVault_CalendarSync` у `startup.ini`. Запасний варіант для фіду: `MQVault_MarketSync.mq5` (окремий робот) на ПК з тим самим токеном.
 
+## 8. MT5 перезапускається по колу (LiveUpdate) — випадок 2026-12-03
+**Ознаки:** `systemctl status mt5-calendar` — `activating (auto-restart)`, `NRestarts` росте; у лозі терміналу кожні ~35 с `LiveUpdate start …\liveupdate\terminal64.exe /update` → `Terminal exit with code 0`. MT5 знайшов нову збірку, запускає оновлювач і виходить; systemd вважає сервіс завершеним і вбиває оновлювач, а під Wine оновлювач і сам зависає. Календар і фід у цей час не працюють (2026-12-03 — з 10:18 до 21:22 UTC).
+
+**Лікування** (скрипти в `tools/mt5/`, усі через `curl … | sudo bash`):
+- `clear-liveupdate.sh` — переносить застрягле оновлення (`AppData/Roaming/MetaQuotes/Terminal/*/liveupdate`) у `*.stuck-<час>` і запускає сервіс. Цього вистачило.
+- `guard-liveupdate.sh` — запобіжник: `ExecStartPre=/usr/local/bin/mt5-skip-liveupdate` (drop-in `skip-liveupdate.conf`) прибирає оновлення перед кожним стартом, тож MT5 лишається на встановленій збірці.
+- Нова збірка — свідомо, офіційним установником: `reinstall-server-mt5.sh` (копія налаштувань у `/home/mt5/mt5-backup-<час>.tar.gz`).
+- Діагностика без змін: `check-server-sync.sh`; `sudo journalctl -u mt5-calendar -n 40 --no-pager`.
+- Скрипти не стосуються бота: зупиняють лише процеси користувача `mt5`.
+
 ## Якщо не вийде
 Нічого не ламається: робот MT5 лишається на ПК (як було), бот бере календар із Forex Factory. Імовірні причини — нестача пам'яті (тоді `free -h` і `journalctl -u mt5-calendar`) або вимога брокера до нової версії терміналу (оновлюється сам при старті).
