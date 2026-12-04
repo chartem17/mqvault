@@ -26,7 +26,7 @@
 | ID | Задача | Статус | Де | Наступний крок | Чий хід |
 |---|---|---|---|---|---|
 | MQ-01 | Аналітика: джерело трафіку (#70), країна/пристрій + банер cookies (#71) | ⛔ | draft, CI зелений; #71 має `0030-visit-context-and-cookie-consent.md` — конфлікт із `0030-currency-strength-indicator.md` у `main` | перенумерувати в ADR 0031; злити за словом власника | власник |
-| MQ-02 | Dependabot: #72 gitleaks-action 3, #73 minor/patch, #74 react-day-picker 10, #75/#76 @ui-sdk beta.19, #77 tailwind-merge 3, #80 cross-spawn | ⬜ | відкриті | одна гілка `chore/deps-…`, мажорні (#74, #77) перевірити окремо | агент |
+| MQ-02 | Dependabot: #72 gitleaks-action 3, #73 minor/patch, #74 react-day-picker 10, #75/#76 @ui-sdk beta.19, #77 tailwind-merge 3, #80 cross-spawn | ⬜ | відкриті; #80 закриває критичне сповіщення Dependabot #4 (cross-spawn, лише dev-залежність) | одна гілка `chore/deps-…`, мажорні (#74, #77) перевірити окремо | агент |
 | MQ-03 | Міграція `waitlist` | ⛔ | не застосована; форма каже «відкриється незабаром» | погодити | власник |
 | MQ-10 | Платіжний провайдер (NOWPayments, далі Paddle) | ⬜ | ADR 0025 | — | агент |
 | MQ-11 | Запуск: `AUTH_SIGNUP_MODE=open`, «Увімкнути підписки» в адмінці | ⛔ | — | у день запуску | власник |
