@@ -8,7 +8,7 @@
 1. **MQ-01** — draft PR #70 і #71 (аналітика): #71 займає номер ADR 0030, який уже має сила валют. Чий хід: власник (зливати чи ні), агент (перенумерувати в 0031).
 2. **MQ-02** — Dependabot PR #72–#77, #80. Чий хід: агент (зібрати пачкою, як `chore/deps-2026-11-26`).
 3. **MQ-03** — міграція `waitlist` не застосована. Чий хід: власник.
-4. **MQ-04** — UI сили валют у Market: draft PR `feat/currency-strength-ui`. Чий хід: власник (перевірити на preview, злити).
+4. **MQ-04** — UI сили валют у Market: draft PR #84. Чий хід: власник (перевірити на preview, злити).
 
 ## Дані з MT5 і календар
 | ID | Задача | Статус | Де | Наступний крок | Чий хід |
@@ -17,7 +17,7 @@
 | MQ-29 | Скрипти сервера MT5: `FIX_WEBREQUEST` не додає `[Experts]`, лог `MQL5/logs`, runbook | ✅ | PR #82, злито в `main` 2026-12-04 (`01fe781`) | — | — |
 | MQ-06 | Фід календаря для бота `GET /api/economic-calendar/feed` | ✅ | ADR 0029; бот читає з 2.12 (BOT-01); `CALENDAR_FEED_TOKEN` у Vercel (Production + Preview) | — | — |
 | MQ-07 | `MARKET_SYNC_TOKEN` і міграція `market_feed` | ✅ | ADR 0030, застосовано 3.12 | — | — |
-| MQ-04 | Сила валют: UI у Market → оцінка в угодах → Edge Lab (EL-23) → чекліст → Telegram (BOT-05) | 🔄 | ядро `lib/market/currency-strength.ts` (#78); UI — панель `components/market/currency-strength-panel.tsx`, draft PR `feat/currency-strength-ui` | перевірити на preview й злити; далі оцінка в угодах | власник |
+| MQ-04 | Сила валют: UI у Market → оцінка в угодах → Edge Lab (EL-23) → чекліст → Telegram (BOT-05) | 🔄 | ядро `lib/market/currency-strength.ts` (#78); UI — панель `components/market/currency-strength-panel.tsx`, draft PR #84 | перевірити на preview й злити; далі оцінка в угодах | власник |
 | MQ-08 | Старий робот календаря на ПК (ADR 0015) | ⏸ | замінено сервером (ADR 0029/0030) | не запускати разом із сервером | — |
 | MQ-09 | Прибрати `trade_news_links`, `link_trades_to_news`, `news_impact_stats` | ⛔ | не використовуються | лише окремим рішенням | власник |
 
