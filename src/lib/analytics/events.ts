@@ -52,7 +52,7 @@ export function cleanProperties(input: unknown): Record<string, string | number 
 
 /**
  * Body for PostHog's capture endpoint. PostHog's own GeoIP is off and no IP is sent: the request comes from our
- * server, and the country, device and language (ADR 0030) are filled in by us from the request headers.
+ * server, and the country, device and language (ADR 0031) are filled in by us from the request headers.
  * `session` is the visitor's own session id, present only after they accepted analytics cookies.
  */
 export function captureBody(apiKey: string, event: AnalyticsEvent, distinctId: string, properties: Record<string, string | number | boolean>, now: Date, context: RequestContext = {}, session?: string) {

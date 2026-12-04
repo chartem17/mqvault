@@ -18,7 +18,7 @@ export function analyticsId(userId: string): string {
   return createHmac("sha256", salt).update(`user:${userId}`).digest("hex").slice(0, 32);
 }
 
-/** Country, device and language of the request being handled (ADR 0030); empty outside a request. */
+/** Country, device and language of the request being handled (ADR 0031); empty outside a request. */
 async function currentContext(): Promise<RequestContext> {
   try {
     const list = await headers();

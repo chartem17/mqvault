@@ -1,5 +1,5 @@
 /**
- * Cookie consent (ADR 0030). Necessary storage (sign-in, settings) is always on and needs no consent. Analytics
+ * Cookie consent (ADR 0031). Necessary storage (sign-in, settings) is always on and needs no consent. Analytics
  * cookies — a visitor id kept between visits and a session id — exist only after the visitor accepts.
  * The choice itself is kept in a small cookie, which is necessary storage.
  */

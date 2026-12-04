@@ -18,6 +18,8 @@ Supabase (Postgres 17), проєкт `mqvault-dev`. Схему знято з ж�
 | `trade_plans` | План угоди до входу (Playbook, [ADR 0021](../decisions/0021-playbook-trading-system.md)) | `account_id`, пункти чекліста (CHECK — заповнені), `entry`/`stop`/`target`, `rr`, `risk_pct`, `risk_exception`, `gate` (знімок перевірки), `status` active/cancelled, `trade_id` (ручна прив'язка, `ON DELETE SET NULL`). Міграція `20261119220215`, застосована 2026-11-19 |
 | `strategy_checks` | Результат перевірки угоди стратегією | `trade_id`, `strategy_rule_id`, `passed`, `reasons`. Порожня, у коді поки не використовується (перевірки рахуються на льоту в `lib/strategy-control`) |
 | `news_events` | Економічні новини/календар, одна таблиця на весь сайт ([ADR 0013](../decisions/0013-economic-calendar-source.md)) | `event_time`, `impact`, `currency`, `actual/forecast/previous` (текст для показу), `source`, `external_id`; після міграції `20261108171403` — `*_value` (числа), `event_type`, `all_day`, `forecast_suspect`, `license_scope` |
+| `market_quotes` | Останні bid/ask 28 пар + XAUUSD з MT5 на сервері, одна строка на символ ([ADR 0030](../decisions/0030-currency-strength-indicator.md)) | PK `symbol`, `bid`, `ask`, `quote_time`, `received_at`; читає лише власник, пише лише `api/market/sync` |
+| `market_bars` | H1/D1-свічки USD-ніг для сили валют (70 / 420 днів, старіші видаляються) | PK (`symbol`, `timeframe`, `open_time`), OHLC; читає лише власник |
 | `trade_news_links` | Зв'язок угод із новинами | `trade_id`, `news_event_id`, `minutes_diff`, `relation_type`, `window_minutes` |
 | `market_instruments` | Список інструментів для вкладки Market | `provider` (binance/twelve-data), `provider_symbol`, `is_active`, `sort_order` |
 | `journal_layout_preferences` | Розкладка колонок журналу | PK `user_id`, `layout` jsonb ≤ 4 КБ, `revision` (оптимістичний контроль) |
@@ -62,6 +64,7 @@ app_users ─┬─< accounts ─┬─< journal_trades ─┬─< strategy_chec
 | `20261108171403 news_events_calendar_fields` | застосовано 2026-11-08 за погодженням власника (гілка `feat/economic-calendar`): поля календаря MT5, числові значення, `license_scope`, RPC `import_news_events` ([ADR 0013](../decisions/0013-economic-calendar-source.md)) |
 | `20261108204347 mt5_bridge` | таблиці `bridge_*` і лічильник лімітів для MQVault Bridge (ADR 0016) |
 | `20261111182306 user_auth` | застосовано 2026-11-11 за погодженням власника (гілка `feat/user-auth`): `app_users.auth_user_id`, `beta_invites`, єдиний власник; усі права на `public` забрано в `anon`/`authenticated` (ADR 0017) |
+| `20261203193530 market_feed` | застосовано 2026-12-03 за погодженням власника (гілка `feat/currency-strength`): `market_quotes`, `market_bars`, RLS лише читання власником (ADR 0030). Перевірено: RLS увімкнено, по одній політиці, `anon` без прав, `authenticated` лише SELECT |
 
 Що лишається:
 

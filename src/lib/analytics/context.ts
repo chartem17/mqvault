@@ -1,5 +1,5 @@
 /**
- * Coarse facts about a request for product analytics (ADR 0030): country, device class, browser, system and
+ * Coarse facts about a request for product analytics (ADR 0031): country, device class, browser, system and
  * language. Read on our server from headers the browser and Vercel send anyway; nothing is stored on the device
  * and the IP address itself is never passed on.
  */

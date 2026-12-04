@@ -9,7 +9,7 @@ import { onConsentOpen, openConsentSettings, saveConsent, useConsent } from "./c
 import type { ConsentChoice } from "@/lib/consent/consent";
 
 /**
- * The cookie choice (ADR 0030), on every page until the visitor answers; "Cookie settings" in the footer opens it
+ * The cookie choice (ADR 0031), on every page until the visitor answers; "Cookie settings" in the footer opens it
  * again. Both answers are one equal click. Not a modal: the page stays usable behind it.
  */
 export function ConsentBanner() {

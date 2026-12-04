@@ -6,7 +6,7 @@ import {
   type ConsentChoice, type StoredSession,
 } from "@/lib/consent/consent";
 
-/** Browser side of cookie consent (ADR 0030): the stored choice, and the analytics ids that exist only with it. */
+/** Browser side of cookie consent (ADR 0031): the stored choice, and the analytics ids that exist only with it. */
 const CHANGED = "tv-consent-changed";
 const OPEN = "tv-consent-open";
 

@@ -24,9 +24,9 @@ export function isPublicAsset(pathname: string): boolean {
 export const PUBLIC_CALLBACKS = new Set(["/auth/confirm", "/auth/callback", "/api/auth/google"]);
 /**
  * Machine endpoints that authenticate with their own bearer token instead of a user session
- * (ADR 0015). Only POST is let through here; the route itself rejects anything without the token.
+ * (ADR 0015, 0030). Only POST is let through here; the route itself rejects anything without the token.
  */
-export const TOKEN_PATHS = new Set(["/api/economic-calendar/sync"]);
+export const TOKEN_PATHS = new Set(["/api/economic-calendar/sync", "/api/market/sync"]);
 /** Read-only machine endpoints with their own bearer token (ADR 0029): only GET on these exact paths. */
 export const TOKEN_GET_PATHS = new Set(["/api/economic-calendar/feed"]);
 

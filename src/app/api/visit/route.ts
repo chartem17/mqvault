@@ -9,7 +9,7 @@ const VISIT_PATHS = new Set(["/", "/landing", "/signup", "/login"]);
 const VISITOR = /^[a-z0-9]{8,40}$/;
 
 /**
- * POST { event, visitor, session?, properties } from the landing and sign-up pages (ADR 0026, 0030). `visitor` is
+ * POST { event, visitor, session?, properties } from the landing and sign-up pages (ADR 0026, 0031). `visitor` is
  * a random id made per page load, or kept in a cookie once the visitor accepted analytics cookies; the server
  * forwards a hash of it. 204 either way.
  */

@@ -4,7 +4,7 @@ import { analyticsSessionId } from "@/components/consent/consent-store";
 
 /**
  * Sends a product event to our own /api/analytics (ADR 0026). A session id goes along only after the person
- * accepted analytics cookies (ADR 0030). When the server answers that analytics is off,
+ * accepted analytics cookies (ADR 0031). When the server answers that analytics is off,
  * the page stops sending for the rest of the visit. Never throws.
  */
 let off = false;

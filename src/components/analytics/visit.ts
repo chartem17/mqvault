@@ -3,7 +3,7 @@
 import { analyticsSessionId, persistentVisitorId } from "@/components/consent/consent-store";
 
 /**
- * Analytics for signed-out pages (landing, sign-up), ADR 0026 and 0030. Without cookie consent the visitor id is
+ * Analytics for signed-out pages (landing, sign-up), ADR 0026 and 0031. Without cookie consent the visitor id is
  * random per page load and kept only in memory, so a visit cannot be followed across days. After the visitor
  * accepts analytics cookies, the id lives in a cookie and a session id is sent along.
  */

@@ -25,6 +25,7 @@ const EXEMPT = {
   "api/bridge/pairings/route.ts": { reason: "public pairing request, rate-limited, stores only a code hash", proof: /bridge_rate_limit_hit/ },
   "api/bridge/pairings/[id]/route.ts": { reason: "device signature over its own pairing", proof: /verifySignedRequest\(/ },
   "api/economic-calendar/sync/route.ts": { reason: "bearer token (ADR 0015)", proof: /safeEqual\(/ },
+  "api/market/sync/route.ts": { reason: "bearer token of the server MT5 feed, writes only shared market tables (ADR 0030)", proof: /safeEqual\(/ },
   "api/admin/billing/route.ts": { reason: "owner only: every handler calls owner(), which resolves the user and requires is_owner (ADR 0025)", proof: /return context\.isOwner \? context : json\(\{ error: "Not found" \}, 404\)/ },
   "api/visit/route.ts": { reason: "signed-out landing visits: allow-listed event names and paths only, forwarded under a hashed random per-page id (ADR 0026)", proof: /VISIT_EVENTS\.has\(/ },
   "api/waitlist/route.ts": { reason: "public early-access form: rate-limited per IP, stores only the e-mail, service key writes to waitlist only", proof: /rateLimited\(WAITLIST_PER_IP/ },
