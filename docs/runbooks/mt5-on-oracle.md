@@ -52,18 +52,14 @@ Login=<номер рахунку>
 Password=<інвесторський пароль>
 Server=<сервер брокера, напр. MetaQuotes-Demo>
 NewsEnable=0
-[Experts]
-Enabled=1
-AllowLiveTrading=0
-AllowDllImport=0
-WebRequest=1
-WebRequestUrl=https://mqvault.vercel.app
 [StartUp]
 Expert=MQVault_CalendarSync
 ExpertParameters=mqvault.set
 Symbol=EURUSD
 Period=H1
 ```
+
+**Розділу `[Experts]` у `startup.ini` бути не повинно.** MT5 бере дозволені адреси WebRequest лише зі збереженого `Config/common.ini` (зашифрований): адресу `https://mqvault.vercel.app` додають один раз у вікні Tools → Options → Expert Advisors (сесія без `/config`), а копію файлу зберігають у `/home/mt5/common.ini.good`. `[Experts]` у `startup.ini` при кожному старті затирає цей список, і кожна відправка падає з «add the URL … Allow WebRequest» (так було з 2026-12-03 20:46 до 2026-12-04 19:45 UTC: календар без фактів, зокрема NFP 04.12, фід сили валют порожній, бот на Forex Factory). Перевірка й виправлення — `check-server-sync.sh` (з `FIX_WEBREQUEST=1` прибирає `[Experts]` і повертає збережений `common.ini`).
 
 `/etc/systemd/system/mt5-calendar.service`:
 ```ini
@@ -96,7 +92,7 @@ systemctl daemon-reload && systemctl enable --now mt5-calendar
 
 ## 6. Перевірка
 - `systemctl status mt5-calendar` — працює; `free -h` — бот і MT5 разом вміщаються (swap може бути зайнятий частково — це нормально).
-- Лог робота: `…/MetaTrader 5/MQL5/Logs/<дата>.log` — рядки про відправку без помилок WebRequest.
+- Лог робота: `…/MetaTrader 5/MQL5/logs/<дата>.log` (на сервері тека з малої літери) — рядки про відправку без помилок WebRequest.
 - У БД: `select max(updated_at) from news_events where source = 'mt5';` — свіжий час; події на 14 днів уперед з'явились.
 - Бот: `/week` показує тиждень з MQVault (після кроку з [macro-bot-feed.md](macro-bot-feed.md)).
 

@@ -67,8 +67,13 @@ if grep -q '^Expert=' "$STARTUP"; then
 else
   die "у startup.ini немає рядка Expert= — перевір секцію [StartUp]"
 fi
-if ! cat "$STARTUP" "${MT5_DIR}/config/common.ini" 2>/dev/null | tr -d '\0\r' | grep -q 'mqvault\.vercel\.app'; then
-  echo "Увага: не бачу дозволу WebRequest для https://mqvault.vercel.app — перевір check-server-sync.sh"
+# The allowed WebRequest URL lives only in Config/common.ini (encrypted, so it can't be grepped). An [Experts] section in
+# startup.ini wipes it on every start, so it must not be there (incident 2026-12-03/04).
+if tr -d '\0\r' < "$STARTUP" | grep -q '^\[Experts\]'; then
+  echo "Увага: у startup.ini є [Experts] — він затирає дозволену адресу WebRequest. Прибери його: FIX_WEBREQUEST=1 check-server-sync.sh"
+fi
+if [ ! -f "${MT5_DIR}/Config/common.ini" ]; then
+  echo "Увага: немає Config/common.ini — дозволь https://mqvault.vercel.app у вікні MT5 (runbook mt5-on-oracle §4)"
 fi
 
 say "5/6 Перезапускаю MT5 (${SERVICE})"

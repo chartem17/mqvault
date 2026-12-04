@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Read-only health check of the server MT5 with MQVault_ServerSync (ADR 0030); with FIX_WEBREQUEST=1 it also allows
-# https://mqvault.vercel.app for WebRequest and reloads systemd. Run on the server:
+# Read-only health check of the server MT5 with MQVault_ServerSync (ADR 0030). With FIX_WEBREQUEST=1 it repairs the
+# WebRequest permission: removes an [Experts] section from startup.ini (it overrides the allowed URL list) and restores
+# Config/common.ini from /home/mt5/common.ini.good, then restarts MT5. Run on the server:
 #   curl -fsSL https://raw.githubusercontent.com/chartem17/mqvault/main/tools/mt5/check-server-sync.sh | sudo bash
 set -uo pipefail
 
@@ -8,6 +9,7 @@ MT5_USER="${MT5_USER:-mt5}"
 SERVICE="${MT5_SERVICE:-mt5-calendar}"
 MT5_DIR="/home/${MT5_USER}/.wine/drive_c/Program Files/MetaTrader 5"
 SITE="https://mqvault.vercel.app"
+GOOD_COMMON="/home/${MT5_USER}/common.ini.good"  # saved after allowing the URL in Tools > Options > Expert Advisors
 
 [ "$(id -u)" = 0 ] || { echo "запусти через sudo"; exit 1; }
 # MT5 writes most of its files in UTF-16; show them as text either way.
@@ -21,29 +23,48 @@ systemctl show "$SERVICE" -p ActiveEnterTimestamp -p NRestarts | sed 's/^/   /'
 echo "== startup.ini (без паролів)"
 text "$MT5_DIR/startup.ini" | grep -viE '^(Password|Login)=' | sed 's/^/   /'
 
-echo "== дозволені адреси WebRequest"
-for f in "$MT5_DIR/startup.ini" "$MT5_DIR/config/common.ini"; do
-  [ -f "$f" ] && text "$f" | grep -iE '^(WebRequest|WebRequestUrl)=' | sed "s|^|   $(basename "$f"): |"
-done
+echo "== WebRequest"
+# MT5 keeps the allowed URLs only in Config/common.ini (encrypted, written by Tools > Options > Expert Advisors).
+# An [Experts] section in startup.ini replaces that list on every start and the URL is lost: every send then fails with
+# "add the URL ... Allow WebRequest" (2026-12-03 20:46 to 2026-12-04 19:45 UTC). Never add [Experts] to startup.ini.
+COMMON="$MT5_DIR/Config/common.ini"
+if text "$MT5_DIR/startup.ini" | grep -q '^\[Experts\]'; then
+  echo "   ПОМИЛКА: у startup.ini є [Experts] — він затирає дозволену адресу. Виправлення: FIX_WEBREQUEST=1"
+else
+  echo "   startup.ini без [Experts] — добре"
+fi
+if [ -f "$COMMON" ] && [ -f "$GOOD_COMMON" ]; then
+  cmp -s "$COMMON" "$GOOD_COMMON" && echo "   Config/common.ini = збережена копія" || echo "   Config/common.ini відрізняється від копії ${GOOD_COMMON}"
+else
+  echo "   немає Config/common.ini або копії ${GOOD_COMMON}: дозвіл треба додати у вікні MT5 (runbook mt5-on-oracle §4)"
+fi
 
 if [ "${FIX_WEBREQUEST:-0}" = 1 ]; then
-  echo "== вмикаю WebRequest для ${SITE} у startup.ini"
-  cp -p "$MT5_DIR/startup.ini" "$MT5_DIR/startup.ini.bak-$(date +%Y%m%d-%H%M%S)"
-  text "$MT5_DIR/startup.ini" > /tmp/startup.$$
-  if grep -q '^\[Experts\]' /tmp/startup.$$; then
-    sed -i '/^WebRequest=/d; /^WebRequestUrl=/d' /tmp/startup.$$
-    sed -i "/^\[Experts\]/a WebRequest=1\nWebRequestUrl=${SITE}" /tmp/startup.$$
-  else
-    printf '\n[Experts]\nEnabled=1\nAllowLiveTrading=0\nAllowDllImport=0\nWebRequest=1\nWebRequestUrl=%s\n' "$SITE" >> /tmp/startup.$$
-  fi
+  echo "== прибираю [Experts] зі startup.ini і повертаю збережений common.ini"
+  STAMP="$(date +%Y%m%d-%H%M%S)"
+  cp -p "$MT5_DIR/startup.ini" "$MT5_DIR/startup.ini.bak-${STAMP}"
+  text "$MT5_DIR/startup.ini" | awk '/^\[Experts\]/{skip=1; next} /^\[/{skip=0} !skip' > /tmp/startup.$$
   install -o "$MT5_USER" -g "$MT5_USER" -m 600 /tmp/startup.$$ "$MT5_DIR/startup.ini"; rm -f /tmp/startup.$$
+  if [ -f "$GOOD_COMMON" ] && ! cmp -s "$COMMON" "$GOOD_COMMON"; then
+    [ -f "$COMMON" ] && cp -p "$COMMON" "${COMMON}.bak-${STAMP}"
+    install -o "$MT5_USER" -g "$MT5_USER" -m 644 "$GOOD_COMMON" "$COMMON"
+  fi
   systemctl restart "$SERVICE"
-  echo "   перезапущено, чекаю 90 с"; sleep 90
+  echo "   перезапущено, чекаю 150 с"; sleep 150
 fi
 
 echo "== лог роботів (останні рядки MQVault)"
-LOG="$(find "$MT5_DIR/MQL5/Logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
-if [ -n "$LOG" ]; then text "$LOG" | grep -iE 'MQVault|ServerSync|initialized|removed|error' | tail -20 | sed 's/^/   /'; else echo "   лог ще не з'явився"; fi
+# Wine keeps the case MT5 created: the folder is MQL5/logs on the server
+LOG="$(find "$MT5_DIR/MQL5" -maxdepth 2 -ipath '*/logs/*' -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
+if [ -n "$LOG" ]; then
+  text "$LOG" | grep -iE 'MQVault|ServerSync|initialized|removed|error' | tail -20 | sed 's/^/   /'
+  # the newest line of each part decides: older failures stay in the log after a fix
+  for part in 'MQVault sync:' 'MQVault market sync:'; do
+    if text "$LOG" | grep -F "$part" | tail -1 | grep -q 'Allow WebRequest'; then
+      echo "   ПОМИЛКА: «${part}» — WebRequest заборонено (див. блок WebRequest вище)"
+    fi
+  done
+else echo "   лог ще не з'явився"; fi
 
 echo "== лог терміналу (останні рядки)"
 TLOG="$(find "$MT5_DIR/logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
