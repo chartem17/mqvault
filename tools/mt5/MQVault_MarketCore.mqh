@@ -317,7 +317,8 @@ string   g_newsSymbols[];     // canonical names (what the server stores)
 string   g_newsBroker[];      // names on this MT5 server
 string   g_newsCcy[];         // calendar currencies of each symbol, "USD,EUR"
 datetime g_newsCursor    = 0; // server time: everything before is sent
-int      g_newsMaxMb     = 400;
+int      g_newsMaxGrowMb = 100;   // pause while the terminal grew more than this since the first slice
+int      g_newsBaseMb    = 0;     // TERMINAL_MEMORY_USED at the first slice (Wine reports more than the cgroup sees)
 int      g_newsSliceSec  = 86400;
 datetime g_newsNextRun   = 0;
 long     g_newsBarsSent  = 0;
@@ -381,10 +382,11 @@ datetime MktNewsLoadCursor()
   }
 
 // Call after MktInit. Returns "" when on; symbols the server does not offer are skipped with a log line.
-string MktNewsInit(const string symbols, const string map, const int backfillDays, const int maxMemoryMb)
+string MktNewsInit(const string symbols, const string map, const int backfillDays, const int maxGrowthMb)
   {
    g_newsOn = false;
-   g_newsMaxMb = maxMemoryMb < 200 ? 200 : maxMemoryMb;
+   g_newsMaxGrowMb = maxGrowthMb < 50 ? 50 : maxGrowthMb;
+   g_newsBaseMb = 0;
    ArrayResize(g_newsSymbols, 0);
    ArrayResize(g_newsBroker, 0);
    ArrayResize(g_newsCcy, 0);
@@ -502,9 +504,15 @@ void MktNewsTimer()
       return;
    g_newsNextRun = local + 60;
    int usedMb = (int)TerminalInfoInteger(TERMINAL_MEMORY_USED);
-   if(usedMb > g_newsMaxMb)
+   if(g_newsBaseMb == 0)
      {
-      MktNewsSetStatus(StringFormat("paused: terminal uses %d MB > %d MB", usedMb, g_newsMaxMb));
+      g_newsBaseMb = usedMb;
+      Print(StringFormat("MQVault news windows: terminal memory at start %d MB, pause above %d MB",
+                         g_newsBaseMb, g_newsBaseMb + g_newsMaxGrowMb));
+     }
+   if(usedMb > g_newsBaseMb + g_newsMaxGrowMb)
+     {
+      MktNewsSetStatus(StringFormat("paused: terminal uses %d MB > %d + %d MB", usedMb, g_newsBaseMb, g_newsMaxGrowMb));
       return;
      }
    datetime closedUntil = TimeTradeServer() - 300;
