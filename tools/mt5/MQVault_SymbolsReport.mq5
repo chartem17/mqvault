@@ -29,8 +29,14 @@ bool Wanted(const string name, const string path, const string &keys[])
    string n = name, p = path;
    StringToUpper(n);
    StringToUpper(p);
+   // Whole folders of indices and metals; keywords only against the name (a path like "Nasdaq\Stock\…" would
+   // otherwise match "NAS" and list thousands of stocks).
+   if(StringFind(p, "INDEX") == 0 || StringFind(p, "INDICES") == 0 || StringFind(p, "METALS") == 0)
+      return true;
+   if(StringFind(p, "STOCK") >= 0 || StringFind(p, "ETF") >= 0)
+      return false;
    for(int i = 0; i < ArraySize(keys); i++)
-      if(keys[i] != "" && (StringFind(n, keys[i]) >= 0 || StringFind(p, keys[i]) >= 0))
+      if(keys[i] != "" && StringFind(n, keys[i]) == 0)
          return true;
    return false;
   }

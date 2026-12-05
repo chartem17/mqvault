@@ -308,7 +308,7 @@ void MktTimer()
 //| cursor is kept in MQL5/Files so a restart does not resend.        |
 //+------------------------------------------------------------------+
 #define MKT_NEWS_DEFAULT_SYMBOLS "EURUSD,GBPUSD,AUDUSD,NZDUSD,USDCAD,USDCHF,USDJPY,XAUUSD,XAGUSD,US100,US30,US500,GER40,UK100,JP225"
-#define MKT_NEWS_DEFAULT_MAP     "US100=USTEC,GER40=DE40"
+#define MKT_NEWS_DEFAULT_MAP     "US100=USTEC,GER40=DE40,JP225=JPN225"
 #define MKT_NEWS_CURSOR_FILE     "mqvault_news_cursor.txt"
 string   MKT_NEWS_CCY[8] = {"USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"};
 

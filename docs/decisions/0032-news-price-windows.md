@@ -80,13 +80,13 @@
 ## Рішення власника (2026-12-06)
 - **Варіант Б:** червоні ±2 год + середні ±30 хв, M5, глибина історії 90 днів.
 - **Символи — 15:** 7 USD-ніг, XAUUSD, XAGUSD, US100, US30, US500, GER40 і також **UK100 та JP225** (раніше не торгувались, але потрібні всюди на сайті). ≈ 250 тис. рядків / ≈ 75 МБ за рік.
-- Назви UK100 і JP225 на MetaQuotes-Demo ще не підтверджені: якщо їх там немає, робот пропускає їх із записом у лозі, а решта працює; назву задає `InpNewsSymbolMap` (`UK100=…,JP225=…`), коли її з'ясуємо (`MQVault_SymbolsReport`).
+- Назви на MetaQuotes-Demo підтверджено `MQVault_SymbolsReport` (ПК власника, 6.12): `UK100` (FTSE 100, M1 з 2020-09), `JPN225` (Nikkei 225, з 2019-04), `USTEC` (з 2022-07), `US30`, `US500`, `DE40` (з 2012), `XAGUSD` (з 2008). Мапа робота за замовчуванням: `US100=USTEC,GER40=DE40,JP225=JPN225`. Індекси на демо мають `trade mode 0` (торгівля вимкнена), але історія й котирування оновлюються. Ще є `AUS200`, `FRA40`, `ESP35`, `HK50`, `US2000` — поки не беремо.
 
 ## Що зроблено (гілка `feat/news-price-window`)
 - `src/lib/market/symbols.ts` — довідник канонічних символів і псевдонімів (п. 7), `NEWS_PRICE_SYMBOLS`.
 - `POST /api/market/sync` — поле `window_bars` → `market_news_bars`, зберігання 365 днів.
 - `src/lib/news/news-price.ts` — до/після, MFE/MAE, сплеск, вердикт; `/api/news-impact` віддає `price` по угодах і `report.price`; картка угоди й віджет «Новини ↔ угоди» це показують. Міні-графік вікна — наступним кроком.
-- Робот: `MQVault_MarketCore.mqh` — вікна за календарем MT5, курсор у `MQL5/Files/mqvault_news_cursor.txt` (після перезапуску не перешле), один день історії на хвилину, пауза при `TERMINAL_MEMORY_USED` > 400 МБ, перші запити — лише після з'єднання з брокером (виправляє 409 після перезапуску). Нові параметри `InpNewsSymbols`, `InpNewsSymbolMap` (`US100=USTEC,GER40=DE40`), `InpNewsBackfillDays`, `InpNewsMaxMemoryMB` у `MQVault_ServerSync` і `MQVault_MarketSync`. Обидва компілюються без помилок і попереджень.
+- Робот: `MQVault_MarketCore.mqh` — вікна за календарем MT5, курсор у `MQL5/Files/mqvault_news_cursor.txt` (після перезапуску не перешле), один день історії на хвилину, пауза при `TERMINAL_MEMORY_USED` > 400 МБ, перші запити — лише після з'єднання з брокером (виправляє 409 після перезапуску). Нові параметри `InpNewsSymbols`, `InpNewsSymbolMap` (`US100=USTEC,GER40=DE40,JP225=JPN225`), `InpNewsBackfillDays`, `InpNewsMaxMemoryMB` у `MQVault_ServerSync` і `MQVault_MarketSync`. Обидва компілюються без помилок і попереджень.
 - Міграція `supabase/migrations/20261206230000_market_symbols_news_bars.sql` — **файл, не застосована**.
 
 ## Щоб запустити (кожен крок — окремим словом власника)
