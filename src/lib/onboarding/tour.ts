@@ -71,7 +71,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     points: [msg("R outcomes: how many trades end at a full stop, at break-even, and which targets the winners reach."), msg("Drawdown: the deepest fall from a balance peak, in the order trades closed, and how long recovery took.")],
   },
   {
-    key: "playbook", section: "playbook", targets: ["playbook-status"], visual: "checklist", hint: msg("Today’s state: trading window, limits and the risk to use now."),
+    key: "playbook", section: "home", targets: ["playbook-status"], visual: "checklist", hint: msg("Today’s state: trading window, limits and the risk to use now."),
     title: msg("Playbook: rules before the entry"),
     body: msg("Write your trading system as numbers: trading windows, trades and stops per day, risk, minimum R:R. A trade plan is saved only when every point of the checklist passes."),
     points: [msg("Stops of the day count trades closed today — also those opened yesterday."), msg("Risk steps down after a losing streak and back up after wins, as your rules say."), msg("Each trade is marked on plan or off plan, so you see what breaking rules costs.")],

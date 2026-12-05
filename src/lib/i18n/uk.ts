@@ -743,6 +743,16 @@ export const uk: Dictionary = {
   "Manual": "Ручний",
   "Manual journal": "Ручний журнал",
   "Market": "Ринок",
+  // Trading system tab (ADR 0033)
+  "Trading system": "Торгова система",
+  "Analysis": "Аналіз",
+  "Trading system section": "Розділ торгової системи",
+  "Your rules in one place, plans before the entry, and how closely trades follow the rules.": "Ваші правила в одному місці, плани перед входом і наскільки угоди їх дотримуються.",
+  "Pick an account to edit its trading windows, risk ladder and plan settings.": "Оберіть рахунок, щоб змінити його торгові вікна, драбину ризику й налаштування планів.",
+  "Trading-system settings": "Налаштування торгової системи",
+  "Saved in strategy “{name}”: windows, limits, risk ladder and plan checks.": "Зберігається в стратегії «{name}»: вікна, ліміти, драбина ризику й перевірки планів.",
+  "This account has no strategy yet: the settings are saved as your general Playbook until you create one.": "У цього рахунку ще немає стратегії: налаштування зберігаються як загальний Playbook, доки ви її не створите.",
+  "This account has no saved strategies yet. Create the first one in Rules.": "У цього рахунку ще немає збережених стратегій. Створіть першу в розділі «Правила».",
   // Playbook → strategies (ADR 0033)
   "Move the Playbook into your strategies": "Перенести Playbook у стратегії",
   "Rules now live in one place: the account strategy. Windows, the risk ladder and plan checks are added to {count} strategies; nothing you set in a strategy is overwritten.": "Правила тепер живуть в одному місці — у стратегії рахунку. Вікна, драбина ризику й перевірки планів додаються до стратегій ({count}); нічого, що ви задали в стратегії, не перезаписується.",

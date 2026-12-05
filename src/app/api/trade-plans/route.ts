@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { writeGuard } from "@/lib/billing/server";
 import { resolveUser, type UserContext } from "@/lib/auth/current-user";
 import { sanitizePlaybook, type PlaybookConfig } from "@/lib/playbook/config";
+import { toStrategyProfile, type StoredStrategy } from "@/lib/strategy-control/strategy-storage";
+import { tradingSystemConfig } from "@/lib/strategy-control/trading-system";
 import { dayStatus, riskState, windowAt, type PlaybookTrade } from "@/lib/playbook/engine";
 import { draftFromInput, gatePassed, matchPlans, pendingPlansToday, planFromRow, planGate, planRisk, planRR } from "@/lib/playbook/plans";
 import { zonedParts } from "@/lib/time/timezone";
@@ -20,10 +22,17 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   try { const body = JSON.parse(text); return body && typeof body === "object" && !Array.isArray(body) ? body : null; } catch { return null; }
 }
 
-async function playbookOf(context: UserContext): Promise<PlaybookConfig> {
-  const { data } = await context.db.from("app_users").select("preferences").eq("id", context.ownerId).maybeSingle();
+/** The account's trading system (ADR 0033): its newest strategy, then the old Playbook for anything the strategy does not set. */
+async function playbookOf(context: UserContext, accountId: string): Promise<PlaybookConfig> {
+  const [{ data }, { data: rows }] = await Promise.all([
+    context.db.from("app_users").select("preferences").eq("id", context.ownerId).maybeSingle(),
+    context.db.from("strategy_rules").select("*").eq("user_id", context.ownerId).eq("account_id", accountId).order("created_at", { ascending: false }).limit(1),
+  ]);
   const preferences = data?.preferences && typeof data.preferences === "object" ? data.preferences as Record<string, unknown> : {};
-  return sanitizePlaybook(preferences.playbook);
+  const legacy = sanitizePlaybook(preferences.playbook);
+  const row = (rows ?? [])[0] as StoredStrategy | undefined;
+  if (!row) return legacy;
+  try { return tradingSystemConfig(toStrategyProfile(row), legacy); } catch { return legacy; }
 }
 
 /** GET → every plan of the signed-in user (newest first). */
@@ -53,7 +62,7 @@ export async function POST(request: Request) {
   const { data: account } = await db.from("accounts").select("id").eq("id", draft.account_id).eq("user_id", ownerId).maybeSingle();
   if (!account) return json({ error: "Unknown account_id" }, 400);
 
-  const config = await playbookOf(context);
+  const config = await playbookOf(context, draft.account_id);
   const now = Date.now();
   const since = new Date(now - 2 * 86_400_000).toISOString();
   const [tradesRes, plansRes] = await Promise.all([

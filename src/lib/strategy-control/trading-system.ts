@@ -182,3 +182,28 @@ export function applyConflictChoices(migration: SystemMigration, choices: Confli
     return { ...rule, params: { ...rule.params, [PARAM[conflict.key]]: conflict.playbook } };
   });
 }
+
+/**
+ * The Playbook rules form saved into a strategy: the rule-owned numbers go into (and turn on) their library
+ * rules, everything else into `system`. The other rules of the strategy are left as they are.
+ */
+export function systemPatch(strategy: SystemSource, config: PlaybookConfig): { rules: RuleInstance[]; system: SystemSettings } {
+  const rules = strategy.rules.map(rule => ({ ...rule, params: { ...rule.params } }));
+  for (const key of Object.keys(RULE_OWNED) as RuleOwnedKey[]) {
+    const value = clamp(key, config[key]);
+    const existing = rules.find(rule => rule.ruleType === RULE_OWNED[key]);
+    if (existing) { existing.enabled = true; existing.params[PARAM[key]] = value; }
+    else rules.push({ ruleType: RULE_OWNED[key], enabled: true, params: { [PARAM[key]]: value } });
+  }
+  return { rules, system: withoutRuleOwned(config) };
+}
+
+/**
+ * The trading system of each account: its newest strategy (the one the strategy list opens first and the
+ * server checks plans against). `strategies` must be newest first, as `/api/strategies` returns them.
+ */
+export function systemsByAccount<T extends SystemSource & { accountId: string }>(strategies: readonly T[]): Map<string, T> {
+  const out = new Map<string, T>();
+  for (const strategy of strategies) if (!out.has(strategy.accountId)) out.set(strategy.accountId, strategy);
+  return out;
+}

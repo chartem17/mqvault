@@ -95,4 +95,4 @@ export const SHORTCUTS: Shortcut[] = [
 ];
 
 /** "g" then a letter: where it leads. */
-export const GO_TO: Record<string, string> = { h: "/home", o: "/overview", j: "/journal", p: "/playbook", s: "/strategy-control", r: "/journal?review=1" };
+export const GO_TO: Record<string, string> = { h: "/home", o: "/overview", j: "/journal", p: "/strategy-control?section=plans", s: "/strategy-control", r: "/journal?review=1" };
