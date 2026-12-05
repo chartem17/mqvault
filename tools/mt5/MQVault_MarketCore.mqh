@@ -421,7 +421,7 @@ string MktNewsInit(const string symbols, const string map, const int backfillDay
    g_newsCursor -= g_newsCursor % 300;
    g_newsNextRun = 0;
    g_newsOn = true;
-   g_newsStatus = StringFormat("%d symbols, from %s", ArraySize(g_newsSymbols), TimeToString(g_newsCursor));
+   MktNewsSetStatus(StringFormat("%d symbols, from %s", ArraySize(g_newsSymbols), TimeToString(g_newsCursor)));
    return "";
   }
 
@@ -504,7 +504,7 @@ void MktNewsTimer()
    int usedMb = (int)TerminalInfoInteger(TERMINAL_MEMORY_USED);
    if(usedMb > g_newsMaxMb)
      {
-      g_newsStatus = StringFormat("paused: terminal uses %d MB > %d MB", usedMb, g_newsMaxMb);
+      MktNewsSetStatus(StringFormat("paused: terminal uses %d MB > %d MB", usedMb, g_newsMaxMb));
       return;
      }
    datetime closedUntil = TimeTradeServer() - 300;
@@ -535,7 +535,7 @@ void MktNewsTimer()
             // The terminal may still be downloading history; after a few minutes the slice goes without it.
             if(++g_newsTries < 5)
               {
-               g_newsStatus = StringFormat("waiting for %s M5 history (error %d)", g_newsBroker[k], GetLastError());
+               MktNewsSetStatus(StringFormat("waiting for %s M5 history (error %d)", g_newsBroker[k], GetLastError()));
                return;   // retry the same slice next minute
               }
             continue;
@@ -555,7 +555,7 @@ void MktNewsTimer()
       int count = MathMin(batch, total - from);
       if(!MktPost("", "", MktJoin(bars, from, count)))
         {
-         g_newsStatus = "send failed: " + g_mktStatus;
+         MktNewsSetStatus("send failed: " + g_mktStatus);
          PrintFormat("MQVault news windows: send failed (%s)", g_mktStatus);
          return;   // the cursor stays: the slice is resent (upsert)
         }
@@ -576,5 +576,15 @@ string MktNewsPrice(const string broker, const double value)
   }
 
 string MktNewsStatusLine() { return "News windows: " + g_newsStatus; }
+
+// Headless servers show no chart comment: every new kind of status (paused, waiting, send failed) also goes to the
+// Experts log once; repeats of the same kind (e.g. the memory figure changing) stay quiet.
+void MktNewsSetStatus(const string status)
+  {
+   bool newKind = StringSubstr(status, 0, 12) != StringSubstr(g_newsStatus, 0, 12);
+   g_newsStatus = status;
+   if(newKind)
+      Print("MQVault news windows: " + status);
+  }
 
 //+------------------------------------------------------------------+
