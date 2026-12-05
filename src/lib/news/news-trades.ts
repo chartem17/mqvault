@@ -42,6 +42,9 @@ export type NewsEventInput = {
   event_code?: string | null;
   all_day?: boolean | null;
   event_type?: string | null;
+  /** Display values from the calendar, for showing the release next to a trade; never used by the rules. */
+  actual?: string | null;
+  forecast?: string | null;
 };
 export type TradeNewsLink = {
   eventId: string;
@@ -55,6 +58,9 @@ export type TradeNewsLink = {
   minutesFromOpen: number;
   /** Same, relative to the exit; null while the trade is open. */
   minutesFromClose: number | null;
+  /** Calendar display values (empty until released / when MT5 has none). */
+  actual?: string | null;
+  forecast?: string | null;
 };
 export type NewsBucket = "near_high" | "around_high" | "clear";
 export type TradeNewsSummary = {
@@ -179,6 +185,7 @@ export function summarizeTradesNews(trades: NewsTradeInput[], events: NewsEventI
         eventId: item.event.id, title: item.event.title, eventKey: item.event.event_code || item.event.title,
         currency: item.currency, impact: item.impact, eventTime: new Date(item.ms).toISOString(), relation, minutesFromOpen: minutes,
         minutesFromClose: closeMs === null ? null : Math.round((item.ms - closeMs) / MIN),
+        actual: item.event.actual || null, forecast: item.event.forecast || null,
       });
     }
     const highCore = links.some(l => l.impact === "high" && CORE_RELATIONS.has(l.relation));

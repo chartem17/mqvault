@@ -59,7 +59,7 @@ export async function GET(request: Request) {
     for (let offset = 0; offset < MAX_EVENTS; offset += PAGE) {
       const { data, error } = await db
         .from("news_events")
-        .select("id, title, event_code, currency, impact, event_time, all_day, event_type")
+        .select("id, title, event_code, currency, impact, event_time, all_day, event_type, actual, forecast")
         .eq("source", "mt5")
         .in("impact", ["high", "medium"])
         .in("currency", currencies)
