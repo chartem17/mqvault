@@ -20,7 +20,7 @@ Supabase (Postgres 17), проєкт `mqvault-dev`. Схему знято з ж�
 | `news_events` | Економічні новини/календар, одна таблиця на весь сайт ([ADR 0013](../decisions/0013-economic-calendar-source.md)) | `event_time`, `impact`, `currency`, `actual/forecast/previous` (текст для показу), `source`, `external_id`; після міграції `20261108171403` — `*_value` (числа), `event_type`, `all_day`, `forecast_suspect`, `license_scope` |
 | `market_quotes` | Останні bid/ask 28 пар + XAUUSD з MT5 на сервері, одна строка на символ ([ADR 0030](../decisions/0030-currency-strength-indicator.md)) | PK `symbol`, `bid`, `ask`, `quote_time`, `received_at`; читає лише власник, пише лише `api/market/sync` |
 | `market_bars` | H1/D1-свічки USD-ніг для сили валют (70 / 420 днів, старіші видаляються) | PK (`symbol`, `timeframe`, `open_time`), OHLC; читає лише власник |
-| `market_news_bars` | M5-свічки лише у вікнах червоних (±2 год) і середніх (±30 хв) релізів, 15 символів, 12 міс. ([ADR 0032](../decisions/0032-news-price-windows.md)); після міграції `20261206230000` | PK (`symbol`, `timeframe`, `open_time`), OHLC; читає лише власник, пише лише `api/market/sync` |
+| `market_news_bars` | M5-свічки лише у вікнах червоних (±2 год) і середніх (±30 хв) релізів, 15 символів, 12 міс. ([ADR 0032](../decisions/0032-news-price-windows.md)) | PK (`symbol`, `timeframe`, `open_time`), OHLC; читає лише власник, пише лише `api/market/sync` |
 | `trade_news_links` | Зв'язок угод із новинами | `trade_id`, `news_event_id`, `minutes_diff`, `relation_type`, `window_minutes` |
 | `market_instruments` | Список інструментів для вкладки Market | `provider` (binance/twelve-data), `provider_symbol`, `is_active`, `sort_order` |
 | `journal_layout_preferences` | Розкладка колонок журналу | PK `user_id`, `layout` jsonb ≤ 4 КБ, `revision` (оптимістичний контроль) |
@@ -66,7 +66,7 @@ app_users ─┬─< accounts ─┬─< journal_trades ─┬─< strategy_chec
 | `20261108204347 mt5_bridge` | таблиці `bridge_*` і лічильник лімітів для MQVault Bridge (ADR 0016) |
 | `20261111182306 user_auth` | застосовано 2026-11-11 за погодженням власника (гілка `feat/user-auth`): `app_users.auth_user_id`, `beta_invites`, єдиний власник; усі права на `public` забрано в `anon`/`authenticated` (ADR 0017) |
 | `20261203193530 market_feed` | застосовано 2026-12-03 за погодженням власника (гілка `feat/currency-strength`): `market_quotes`, `market_bars`, RLS лише читання власником (ADR 0030). Перевірено: RLS увімкнено, по одній політиці, `anon` без прав, `authenticated` лише SELECT |
-| `20261206230000 market_symbols_news_bars` | **не застосовано** (гілка `feat/news-price-window`, ADR 0032): CHECK символу в `market_quotes`/`market_bars` → `^[A-Z0-9]{3,12}$` (метали й індекси, спільне з MQ-32), нова `market_news_bars` (M5 у вікнах релізів, 12 міс., читає лише власник) |
+| `20261205225336 market_symbols_news_bars` | застосовано 2026-12-06 за погодженням власника (гілка `feat/news-price-window`, ADR 0032). Перевірено: RLS увімкнено, одна політика (власник), `anon` без прав, `authenticated` лише SELECT, CHECK валідні, наявні рядки на місці: CHECK символу в `market_quotes`/`market_bars` → `^[A-Z0-9]{3,12}$` (метали й індекси, спільне з MQ-32), нова `market_news_bars` (M5 у вікнах релізів, 12 міс., читає лише власник) |
 
 Що лишається:
 
