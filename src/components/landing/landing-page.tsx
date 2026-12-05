@@ -334,7 +334,16 @@ export function LandingPage({ signupOpen }: { signupOpen: boolean }) {
   const user = useCurrentUser();
   // Signed in → the journal; open sign-up → the form; closed beta → the early-access form below.
   const cta: Cta = user ? { href: "/", label: t("Open my journal") } : signupOpen ? { href: "/signup", label: t("Start 30 days free") } : { href: "#early-access", label: t("Get early access") };
-  useEffect(() => { trackVisit("page_view", { path: window.location.pathname }); }, []);
+  // Where the visit came from: ?utm_source=… of our own links (instagram, tiktok…) or else the referring site's
+  // domain. Only that word is sent — never the full address or anything about the person.
+  useEffect(() => {
+    const utm = new URLSearchParams(window.location.search).get("utm_source");
+    let source = utm ? utm.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40) : "";
+    if (!source && document.referrer) { try { const host = new URL(document.referrer).hostname.replace(/^www\./, ""); if (host !== window.location.hostname) source = host; } catch { /* no referrer */ } }
+    // Always "/landing": signed-out visitors usually see it at "/", which is also the address of the signed-in
+    // workspace, so the real address would mix the two in the reports.
+    trackVisit("page_view", { path: "/landing", source: source || "direct" });
+  }, []);
   return <div className="lp-body relative">
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur">
       <div className={`${WRAP} flex h-16 items-center justify-between gap-3`}>
