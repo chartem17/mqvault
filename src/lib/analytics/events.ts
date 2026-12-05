@@ -1,3 +1,5 @@
+import type { RequestContext } from "./context";
+
 /**
  * Product analytics events (ADR 0026). Only names from this list and a few plain properties are ever sent:
  * no trade data, no amounts of the user's money, no e-mail, no query strings.
@@ -15,7 +17,7 @@ export const ANALYTICS_EVENTS = [
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 
 const EVENT_SET = new Set<string>(ANALYTICS_EVENTS);
-const PROPERTY_KEYS = new Set(["path", "reason", "plan", "kind", "source", "step", "count"]);
+const PROPERTY_KEYS = new Set(["path", "reason", "plan", "kind", "source", "step", "count", "utm_source", "utm_medium", "utm_campaign", "referrer"]);
 const MAX_TEXT = 80;
 
 export function isAnalyticsEvent(value: unknown): value is AnalyticsEvent {
@@ -48,13 +50,31 @@ export function cleanProperties(input: unknown): Record<string, string | number 
   return out;
 }
 
-/** Body for PostHog's capture endpoint. GeoIP is off and no IP is sent: the request comes from our server. */
-export function captureBody(apiKey: string, event: AnalyticsEvent, distinctId: string, properties: Record<string, string | number | boolean>, now: Date) {
+/**
+ * Body for PostHog's capture endpoint. PostHog's own GeoIP is off and no IP is sent: the request comes from our
+ * server, and the country, device and language (ADR 0031) are filled in by us from the request headers.
+ * `session` is the visitor's own session id, present only after they accepted analytics cookies.
+ */
+export function captureBody(apiKey: string, event: AnalyticsEvent, distinctId: string, properties: Record<string, string | number | boolean>, now: Date, context: RequestContext = {}, session?: string) {
+  const { referrer, ...rest } = properties;
+  const path = typeof rest.path === "string" ? rest.path : undefined;
   return {
     api_key: apiKey,
     event: event === "page_view" ? "$pageview" : event,
     distinct_id: distinctId,
     timestamp: now.toISOString(),
-    properties: { ...properties, ...(properties.path ? { $current_url: properties.path, $pathname: properties.path } : {}), $geoip_disable: true, $ip: null, $process_person_profile: false, $lib: "mqvault-server" },
+    properties: {
+      ...rest,
+      ...(path ? { $pathname: path, $current_url: context.host ? `https://${context.host}${path}` : path } : {}),
+      ...(context.host ? { $host: context.host } : {}),
+      ...(typeof referrer === "string" ? { $referring_domain: referrer } : {}),
+      ...(context.country ? { $geoip_country_code: context.country } : {}),
+      ...(context.device ? { $device_type: context.device } : {}),
+      ...(context.browser ? { $browser: context.browser } : {}),
+      ...(context.os ? { $os: context.os } : {}),
+      ...(context.language ? { $browser_language: context.language } : {}),
+      ...(session ? { $session_id: session } : {}),
+      $geoip_disable: true, $ip: null, $process_person_profile: false, $lib: "mqvault-server",
+    },
   };
 }

@@ -15,6 +15,7 @@ import { TimezoneProvider } from "@/components/providers/timezone-provider";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { ProfileProvider } from "@/components/providers/profile-provider";
 import { PreferencesProvider } from "@/components/providers/preferences-provider";
+import { ConsentBanner } from "@/components/consent/consent-banner";
 import { LOCALE_COOKIE, isLocale, localeFromAcceptLanguage } from "@/lib/i18n/core";
 
 const unbounded = Unbounded({ subsets: ["latin", "cyrillic"], variable: "--font-home-display", display: "swap" });
@@ -32,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return <html lang={locale} className={`${inter.variable} ${unbounded.variable}`} suppressHydrationWarning><body style={{ margin: 0, minHeight: "100dvh" }}>
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange nonce={nonce}>
       <AppBackdrop />
-      <I18nProvider initialLocale={locale}><ProfileProvider><PreferencesProvider><TimezoneProvider><UndoProvider><TradesProvider><AppDotField>{children}</AppDotField></TradesProvider></UndoProvider></TimezoneProvider></PreferencesProvider></ProfileProvider></I18nProvider>
+      <I18nProvider initialLocale={locale}><ProfileProvider><PreferencesProvider><TimezoneProvider><UndoProvider><TradesProvider><AppDotField>{children}</AppDotField></TradesProvider></UndoProvider></TimezoneProvider></PreferencesProvider></ProfileProvider><ConsentBanner /></I18nProvider>
     </ThemeProvider>
   </body></html>;
 }

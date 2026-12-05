@@ -334,7 +334,19 @@ export function LandingPage({ signupOpen }: { signupOpen: boolean }) {
   const user = useCurrentUser();
   // Signed in → the journal; open sign-up → the form; closed beta → the early-access form below.
   const cta: Cta = user ? { href: "/", label: t("Open my journal") } : signupOpen ? { href: "/signup", label: t("Start 30 days free") } : { href: "#early-access", label: t("Get early access") };
-  useEffect(() => { trackVisit("page_view", { path: window.location.pathname }); }, []);
+  // Where the visit came from: the utm_* tags of our own links (instagram, tiktok, an ad campaign…) and the
+  // referring site's domain. Only those words are sent — never the full address or anything about the person.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tag = (name: string) => (params.get(name) ?? "").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+    let referrer = "";
+    if (document.referrer) { try { const host = new URL(document.referrer).hostname.replace(/^www\./, ""); if (host !== window.location.hostname) referrer = host; } catch { /* no referrer */ } }
+    const utm = { utm_source: tag("utm_source"), utm_medium: tag("utm_medium"), utm_campaign: tag("utm_campaign") };
+    const tags = Object.fromEntries(Object.entries({ ...utm, referrer }).filter(([, value]) => value));
+    // Always "/landing": signed-out visitors usually see it at "/", which is also the address of the signed-in
+    // workspace, so the real address would mix the two in the reports.
+    trackVisit("page_view", { path: "/landing", source: utm.utm_source || referrer || "direct", ...tags });
+  }, []);
   return <div className="lp-body relative">
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur">
       <div className={`${WRAP} flex h-16 items-center justify-between gap-3`}>
