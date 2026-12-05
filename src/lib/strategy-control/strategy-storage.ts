@@ -3,6 +3,7 @@ import { normalizeSessionSelections, sessionSelectionLabel } from "../time/sessi
 import { parseReviewChips } from "../journal/trade-review";
 import type { RuleInstance, RuleType, StrategyProfile } from "./types";
 import { CustomRuleError, parseCustomRules } from "./custom-rules";
+import { parseSystemSettings, type SystemSettings } from "./trading-system";
 
 export class StrategyInputError extends Error {}
 export const STRATEGY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +45,15 @@ export function parseStrategyRules(value: unknown): RuleInstance[] {
 export type StoredStrategy = { id: string; account_id: string; name: string; description: string | null; created_at: string; definition: unknown; source_strategy_id?: string | null };
 export function toStrategyProfile(row: StoredStrategy): StrategyProfile {
   if (!STRATEGY_UUID.test(row.id) || !isRecord(row.definition)) throw new StrategyInputError("Invalid stored strategy");
-  return { id: row.id, name: row.name, description: row.description ?? "", createdAt: row.created_at.slice(0, 10), rules: parseStrategyRules(row.definition.rules), reviewChips: parseReviewChips(row.definition.review), customRules: parseOwnRules(row.definition.custom) };
+  return { id: row.id, name: row.name, description: row.description ?? "", createdAt: row.created_at.slice(0, 10), rules: parseStrategyRules(row.definition.rules), reviewChips: parseReviewChips(row.definition.review), customRules: parseOwnRules(row.definition.custom), system: parseSystemSettings(row.definition.system) };
+}
+
+/** `definition.system` of a request (ADR 0033): undefined = not supplied, null = cleared; anything else must be an object. */
+export function parseSystemInput(value: unknown): SystemSettings | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (!isRecord(value)) throw new StrategyInputError("Invalid trading system settings");
+  return parseSystemSettings(value);
 }
 
 /** Own rules of the definition (ADR 0028); a bad one is an input error like any other rule. */

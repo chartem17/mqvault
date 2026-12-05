@@ -4,7 +4,7 @@ import { recordAudit } from "@/lib/auth/audit";
 import { parseReviewChips } from "@/lib/journal/trade-review";
 import { resolveUser } from "@/lib/auth/current-user";
 import { permanentlyDeleteOwnedEntity } from "@/lib/supabase/permanent-delete";
-import { isRecord, parseOwnRules, parseStrategyRules, StrategyInputError, STRATEGY_UUID, toStrategyProfile } from "@/lib/strategy-control/strategy-storage";
+import { isRecord, parseOwnRules, parseStrategyRules, parseSystemInput, StrategyInputError, STRATEGY_UUID, toStrategyProfile } from "@/lib/strategy-control/strategy-storage";
 
 export const dynamic = "force-dynamic";
 function json(body: Record<string, unknown>, status = 200) { return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } }); }
@@ -30,7 +30,8 @@ function definitionOf(body: Record<string, unknown>) {
   const definition = isRecord(body.definition) ? body.definition : body;
   const review = parseReviewChips(definition.review);
   const custom = parseOwnRules(definition.custom);
-  return { rules: parseStrategyRules(definition.rules), ...(review.setups.length || review.mistakes.length ? { review } : {}), ...(custom.length ? { custom } : {}) };
+  const system = parseSystemInput(definition.system);
+  return { rules: parseStrategyRules(definition.rules), ...(review.setups.length || review.mistakes.length ? { review } : {}), ...(custom.length ? { custom } : {}), ...(system ? { system } : {}), ...(system === null ? { system: null } : {}) };
 }
 function failure(error: unknown) {
   if (error instanceof StrategyInputError) return json({ error: error.message }, 400);
@@ -91,7 +92,17 @@ export async function PATCH(request: Request) {
     const fields: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (body.name !== undefined) fields.name = nameOf(body.name);
     if (body.description !== undefined) fields.description = descriptionOf(body.description);
-    if (body.definition !== undefined || body.rules !== undefined) fields.definition = definitionOf(body);
+    if (body.definition !== undefined || body.rules !== undefined) {
+      const definition: Record<string, unknown> = definitionOf(body);
+      // The rules editor does not send the trading-system settings (ADR 0033): keep the stored ones unless the request sets or clears them.
+      if (!("system" in definition)) {
+        const { data: stored, error: readError } = await context.db.from("strategy_rules").select("definition").eq("id", body.id).eq("user_id", context.ownerId).maybeSingle();
+        if (readError) return json({ error: "Could not update the strategy" }, 500);
+        const system = isRecord(stored?.definition) ? stored.definition.system : undefined;
+        if (isRecord(system)) definition.system = system;
+      } else if (definition.system === null) delete definition.system;
+      fields.definition = definition;
+    }
     if (Object.keys(fields).length === 1) return json({ error: "No editable fields supplied" }, 400);
     const { data, error } = await context.db.from("strategy_rules").update(fields).eq("id", body.id).eq("user_id", context.ownerId).select("*").maybeSingle();
     if (error) return json({ error: "Could not update the strategy" }, 500);
