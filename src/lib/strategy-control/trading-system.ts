@@ -6,7 +6,8 @@
  * Pure: no React, no `@/` imports (compiled alone by the unit tests).
  */
 import { DEFAULT_PLAYBOOK, sanitizePlaybook, type PlaybookConfig } from "../playbook/config";
-import type { RuleInstance, RuleType } from "./types";
+import type { TradeAssessment, Violation, ViolationCode } from "../playbook/discipline";
+import type { RuleInstance, RuleType, StrategyAnalysis, Trade } from "./types";
 
 /** Numbers owned by library rules: the strategy's rule wins, `definition.system` never stores them. */
 const RULE_OWNED = { maxTradesPerDay: "max_trades_per_day", maxLossesPerDay: "max_losses_per_day", minRR: "min_planned_rr" } as const;
@@ -17,6 +18,14 @@ const BOUNDS: Record<RuleOwnedKey, { min: number; max: number; integer: boolean 
   maxTradesPerDay: { min: 1, max: 50, integer: true },
   maxLossesPerDay: { min: 1, max: 20, integer: true },
   minRR: { min: 0.5, max: 10, integer: false },
+};
+
+/** Rules whose verdicts come from the Playbook engine (see `SYSTEM_RULE_CODES` in rule-library). */
+export const SYSTEM_RULES = ["trading_windows", "plan_required", "risk_ladder", "target_kept", "no_manual_breakeven_close"] as const satisfies readonly RuleType[];
+/** Playbook code each strategy rule stands for, for showing a finding as a discipline mark. */
+const CODE_OF: Partial<Record<RuleType, ViolationCode>> = {
+  max_trades_per_day: "trade_limit", max_losses_per_day: "loss_limit", min_planned_rr: "low_rr",
+  trading_windows: "outside_window", plan_required: "no_plan", risk_ladder: "risk_rule", target_kept: "moved_target", no_manual_breakeven_close: "manual_close_be",
 };
 
 /** Settings of `definition.system`: the Playbook without the rule-owned numbers. */
@@ -104,7 +113,45 @@ export function migratePlaybookToStrategy(playbook: PlaybookConfig, strategy: Sy
     else rules.push({ ruleType: type, enabled: true, params: { [PARAM[key]]: value } });
     changed = true;
   }
+  // The Playbook ran every one of its checks: its rules start enabled, unless the strategy already decided.
+  for (const type of SYSTEM_RULES) {
+    if (rules.some(rule => rule.ruleType === type)) continue;
+    rules.push({ ruleType: type, enabled: true, params: {} });
+    changed = true;
+  }
   const system = strategy.system ?? withoutRuleOwned(playbook);
   if (!strategy.system) changed = true;
   return { rules, system, conflicts, clamped, changed };
+}
+
+/** Attaches the Playbook engine's per-trade checks to the strategy engine's trades (one engine, ADR 0033). */
+export function withSystemFacts(trades: readonly Trade[], assessed: ReadonlyMap<string, TradeAssessment>): Trade[] {
+  return trades.map(trade => {
+    const mark = assessed.get(trade.id);
+    if (!mark) return trade;
+    return { ...trade, system: { checked: [...mark.checked], violated: mark.violations.filter(item => item.auto).map(item => item.code) } };
+  });
+}
+
+export type RuleViolation = Violation & { ruleKey: string };
+/**
+ * Discipline marks of every assessed trade from the strategy analysis — the one source of violations.
+ * A finding becomes a mark with its Playbook code where one exists, `other` otherwise (own rules, sessions…);
+ * hand-marked violations stay. "On plan" = a matched plan and nothing broken.
+ */
+export function assessmentsFromAnalysis(analysis: StrategyAnalysis, assessed: ReadonlyMap<string, TradeAssessment>): Map<string, TradeAssessment & { violations: (Violation & { ruleKey?: string })[] }> {
+  const broken = new Map<string, RuleViolation[]>();
+  for (const finding of analysis.findings) {
+    const code: ViolationCode = finding.ruleType !== "custom" ? CODE_OF[finding.ruleType] ?? "other" : "other";
+    for (const id of finding.violatedTradeIds) broken.set(id, [...(broken.get(id) ?? []), { code, auto: true, ruleKey: finding.key }]);
+  }
+  const out = new Map<string, TradeAssessment & { violations: (Violation & { ruleKey?: string })[] }>();
+  for (const [id, mark] of assessed) {
+    const rules = broken.get(id) ?? [];
+    const codes = new Set(rules.map(item => item.code));
+    const manual = mark.violations.filter(item => !item.auto && !codes.has(item.code));
+    const violations = [...rules, ...manual];
+    out.set(id, { ...mark, violations, onPlan: Boolean(mark.planId) && violations.length === 0 });
+  }
+  return out;
 }

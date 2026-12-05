@@ -172,6 +172,7 @@ export function analyzeTrades(
         compliantAvgR,
         violatedAvgR,
         evidenceTradeIds: evaluated.evidenceTrades.map((trade) => trade.id),
+        violatedTradeIds: evaluated.violatedTradeIds,
         evidenceTrades: evaluated.evidenceTrades,
         message:
           evaluated.sampleSize === 0

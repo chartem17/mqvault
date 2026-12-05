@@ -78,7 +78,22 @@ function evaluateNewsBlackout({ trades, params }: EvaluationInput) {
   const compliant = known.filter(trade => !inside(trade));
   return result(affected.length, affected, compliant, known.length);
 }
-export const ruleEvaluators: Record<RuleType, (input: EvaluationInput) => EvaluationOutput> = { max_trades_per_day: evaluateMaxTradesPerDay, max_losses_per_day: evaluateMaxLossesPerDay, allowed_sessions: evaluateAllowedSessions, core_instruments: evaluateCoreInstruments, model_confirmation: evaluateModelConfirmation, emotion_filter: evaluateEmotionFilter, risk_range: evaluateRiskRange, min_planned_rr: evaluateMinPlannedRR, high_risk_requires_rr: evaluateHighRiskRequiresRR, risk_escalation_after_loss: evaluateRiskEscalationAfterLoss, news_blackout: evaluateNewsBlackout };
+/**
+ * Trading-system rules (ADR 0033): the Playbook engine decides each trade (`trade.system`, from `assessTrades`
+ * with the account's trading-system settings); the rule only counts. Settings live in `definition.system`.
+ */
+function evaluateSystemCode(code: string) {
+  return ({ trades }: EvaluationInput) => {
+    const known = trades.filter(trade => trade.system?.checked.includes(code));
+    const broken = (trade: Trade) => trade.system?.violated.includes(code) === true;
+    const affected = known.filter(broken), compliant = known.filter(trade => !broken(trade));
+    const withR = (trade: Trade) => typeof trade.resultR === "number";
+    return result(affected.length, affected.filter(withR), compliant.filter(withR), known.length, known, affected);
+  };
+}
+/** Playbook violation code each trading-system rule counts. */
+export const SYSTEM_RULE_CODES = { trading_windows: "outside_window", plan_required: "no_plan", risk_ladder: "risk_rule", target_kept: "moved_target", no_manual_breakeven_close: "manual_close_be" } as const;
+export const ruleEvaluators: Record<RuleType, (input: EvaluationInput) => EvaluationOutput> = { max_trades_per_day: evaluateMaxTradesPerDay, max_losses_per_day: evaluateMaxLossesPerDay, allowed_sessions: evaluateAllowedSessions, core_instruments: evaluateCoreInstruments, model_confirmation: evaluateModelConfirmation, emotion_filter: evaluateEmotionFilter, risk_range: evaluateRiskRange, min_planned_rr: evaluateMinPlannedRR, high_risk_requires_rr: evaluateHighRiskRequiresRR, risk_escalation_after_loss: evaluateRiskEscalationAfterLoss, news_blackout: evaluateNewsBlackout, trading_windows: evaluateSystemCode(SYSTEM_RULE_CODES.trading_windows), plan_required: evaluateSystemCode(SYSTEM_RULE_CODES.plan_required), risk_ladder: evaluateSystemCode(SYSTEM_RULE_CODES.risk_ladder), target_kept: evaluateSystemCode(SYSTEM_RULE_CODES.target_kept), no_manual_breakeven_close: evaluateSystemCode(SYSTEM_RULE_CODES.no_manual_breakeven_close) };
 export const ruleLibrary: Record<RuleType, RuleDefinition> = {
   max_trades_per_day: { ruleType: "max_trades_per_day", title: msg("Max trades per day"), category: "discipline", needs: msg("at least one trade"), description: msg("Checks that the daily entry limit was not exceeded."), paramsSchema: [{ key: "limit", label: msg("Maximum number of trades"), type: "number", min: 1, max: 50, step: 1 }], defaultParams: { limit: 3 } },
   max_losses_per_day: { ruleType: "max_losses_per_day", title: msg("Stop after losing trades"), category: "risk", needs: msg("at least one trade"), description: msg("Checks that trading stopped after the set number of losses in a day."), paramsSchema: [{ key: "limit", label: msg("Maximum losses per day"), type: "number", min: 1, max: 20, step: 1 }], defaultParams: { limit: 2 } },
@@ -91,4 +106,9 @@ export const ruleLibrary: Record<RuleType, RuleDefinition> = {
   high_risk_requires_rr: { ruleType: "high_risk_requires_rr", title: msg("High risk requires RR"), category: "risk", needs: msg("risk % above the threshold together with a planned RR"), description: msg("Checks that risk above the threshold is only used with an adequate RR."), paramsSchema: [{ key: "risk_threshold_pct", label: msg("Risk threshold %"), type: "number", min: 0.1, max: 5, step: 0.1 }, { key: "min_rr", label: msg("Minimum RR"), type: "number", min: 0.5, max: 10, step: 0.1 }], defaultParams: { risk_threshold_pct: 1, min_rr: 2.5 } },
   risk_escalation_after_loss: { ruleType: "risk_escalation_after_loss", title: msg("Risk escalation after a loss"), category: "psychology", needs: msg("a trade after a loss on the same day, both with risk %"), description: msg("Detects increased risk after a losing trade on the same day."), paramsSchema: [{ key: "escalation_factor", label: msg("Growth factor"), type: "number", min: 1, max: 3, step: 0.1 }], defaultParams: { escalation_factor: 1.2 } },
   news_blackout: { ruleType: "news_blackout", title: msg("No trading around red news"), category: "risk", needs: msg("a check against the economic calendar"), description: msg("Checks that no trade was opened within ±N minutes of a high-impact release for the instrument's currencies (MetaTrader 5 calendar)."), paramsSchema: [{ key: "minutes", label: msg("Minutes before and after the release"), type: "number", min: 1, max: 240, step: 1 }], defaultParams: { minutes: 15 } },
+  trading_windows: { ruleType: "trading_windows", title: msg("Trading windows"), category: "session", needs: msg("an entry time and the trading-system windows"), description: msg("Checks that every entry falls inside a trading window of the system, on the system's clock. Windows and days are set in the trading-system settings."), paramsSchema: [], defaultParams: {} },
+  plan_required: { ruleType: "plan_required", title: msg("Plan before every entry"), category: "setup", needs: msg("trade plans"), description: msg("Checks that a saved trade plan matches every entry."), paramsSchema: [], defaultParams: {} },
+  risk_ladder: { ruleType: "risk_ladder", title: msg("Risk by the ladder"), category: "risk", needs: msg("risk % and the trading-system risk ladder"), description: msg("Checks that the risk taken matches the ladder: base risk, reduced after a losing streak, back to base after wins."), paramsSchema: [], defaultParams: {} },
+  target_kept: { ruleType: "target_kept", title: msg("Target not moved further"), category: "discipline", needs: msg("a plan and a take profit"), description: msg("Checks that the take profit was not moved beyond the plan's target."), paramsSchema: [], defaultParams: {} },
+  no_manual_breakeven_close: { ruleType: "no_manual_breakeven_close", title: msg("No manual close at break-even"), category: "discipline", needs: msg("a close reason and a result in R"), description: msg("Checks that trades were not closed by hand at about zero."), paramsSchema: [], defaultParams: {} },
 };

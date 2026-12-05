@@ -70,3 +70,48 @@ test("stored strategies expose system; requests may set, clear or omit it", () =
   assert.equal(parseSystemInput(null), null);
   assert.throws(() => parseSystemInput("x"), StrategyInputError);
 });
+
+const { withSystemFacts, assessmentsFromAnalysis, SYSTEM_RULES } = require("../.tmp-trading-system-tests/lib/strategy-control/trading-system.js");
+const { analyzeTrades } = require("../.tmp-trading-system-tests/lib/strategy-control/engine.js");
+
+const engineTrade = (id, extra = {}) => ({ id, accountId: "a", date: "2026-12-01", openedAt: "2026-12-01T08:00:00Z", closedAt: "2026-12-01T09:00:00Z", closedDate: "2026-12-01", pair: "EUR/USD", direction: "Long", resultR: 1, ...extra });
+const mark = (id, { planId = "p", checked = ["no_plan", "outside_window", "moved_target"], auto = [], manual = [] } = {}) =>
+  ({ tradeId: id, planId, onPlan: false, stagnation: false, expectedRiskPct: null, checked, violations: [...auto.map(code => ({ code, auto: true })), ...manual.map(code => ({ code, auto: false }))] });
+
+test("migration turns on the trading-system rules the Playbook always ran, but keeps the strategy's choice", () => {
+  const out = migratePlaybookToStrategy(DEFAULT_PLAYBOOK, { rules: [rule("plan_required", {}, false)] });
+  for (const type of SYSTEM_RULES) assert.ok(out.rules.some(item => item.ruleType === type), type);
+  assert.equal(out.rules.find(item => item.ruleType === "plan_required").enabled, false, "a disabled rule stays disabled");
+  assert.equal(out.rules.find(item => item.ruleType === "trading_windows").enabled, true);
+});
+
+test("one engine: Playbook checks become strategy findings and the marks come back from them", () => {
+  const trades = [engineTrade("ok"), engineTrade("late", { resultR: -1 }), engineTrade("unassessed")];
+  const assessed = new Map([
+    ["ok", mark("ok")],
+    ["late", mark("late", { planId: null, auto: ["outside_window", "no_plan"], manual: ["partial_close"] })],
+  ]);
+  const withFacts = withSystemFacts(trades, assessed);
+  assert.equal(withFacts[2].system, undefined, "a trade the Playbook did not assess has no facts");
+  const strategy = { id: "s", name: "S", createdAt: "2026-12-01", rules: [rule("trading_windows", {}), rule("plan_required", {}), rule("target_kept", {})] };
+  const analysis = analyzeTrades(withFacts, strategy, { start: "2026-12-01", end: "2026-12-31" });
+  const finding = key => analysis.findings.find(item => item.key === key);
+  assert.deepEqual([finding("trading_windows").sampleSize, finding("trading_windows").violations, finding("trading_windows").violatedTradeIds], [2, 1, ["late"]]);
+  assert.equal(finding("target_kept").violations, 0);
+  assert.equal(analysis.checkedTrades, 2, "the unassessed trade is neither clean nor broken");
+
+  const marks = assessmentsFromAnalysis(analysis, assessed);
+  assert.equal(marks.get("ok").onPlan, true);
+  const late = marks.get("late");
+  assert.equal(late.onPlan, false);
+  assert.deepEqual(late.violations.map(item => `${item.code}:${item.auto}:${item.ruleKey ?? ""}`).sort(), ["no_plan:true:plan_required", "outside_window:true:trading_windows", "partial_close:false:"]);
+});
+
+test("a disabled trading-system rule no longer marks the trade", () => {
+  const trades = [engineTrade("late")];
+  const assessed = new Map([["late", mark("late", { auto: ["outside_window"] })]]);
+  const strategy = { id: "s", name: "S", createdAt: "2026-12-01", rules: [rule("trading_windows", {}, false), rule("plan_required", {})] };
+  const marks = assessmentsFromAnalysis(analyzeTrades(withSystemFacts(trades, assessed), strategy, { start: "2026-12-01", end: "2026-12-31" }), assessed);
+  assert.deepEqual(marks.get("late").violations, []);
+  assert.equal(marks.get("late").onPlan, true);
+});
