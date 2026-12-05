@@ -16,6 +16,7 @@ import { fmt } from "@/lib/journal/utils-trade";
 import { msg } from "@/lib/i18n/core";
 import { MIN_SAMPLE } from "@/lib/journal/performance-breakdown";
 import { NEWS_RELATIONS, edgeNewsLinks, newsImpactReport, splitByEdgeNews, type EdgeNewsLink, type NewsBucket, type NewsStats, type TradeNewsSummary } from "@/lib/news/news-trades";
+import { newsPriceStats, type NewsPriceStats } from "@/lib/news/news-price";
 
 const GREEN = "var(--color-green)", RED = "var(--color-red)";
 type Mode = "stats" | "trades";
@@ -60,6 +61,7 @@ export function NewsImpactWidget() {
     const summaries = visibleTrades.map(trade => byTrade.get(trade.id)).filter((s): s is TradeNewsSummary => !!s);
     return newsImpactReport(visibleTrades, summaries);
   }, [byTrade, visibleTrades]);
+  const price = useMemo<NewsPriceStats | null>(() => byTrade ? newsPriceStats(visibleTrades.flatMap(trade => byTrade.get(trade.id)?.price ?? [])) : null, [byTrade, visibleTrades]);
 
   return <WidgetPanel title={t("News ↔ trades")} scroll
     sub={mode === "stats" ? t("Closed trades · high-impact releases · fewer than {count} trades are dimmed", { count: MIN_SAMPLE }) : t("Closed trades · red news = a high-impact release within 1 hour of entry or exit")}
@@ -67,12 +69,12 @@ export function NewsImpactWidget() {
     {loading && !report ? <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
       : error ? <p className="text-sm text-muted-foreground">{t("Could not load the economic calendar.")}</p>
       : !report || !byTrade ? <p className="text-sm text-muted-foreground">{t("No calendar data for the period of your trades.")}</p>
-      : mode === "stats" ? <NewsStatsView report={report} />
+      : mode === "stats" ? <NewsStatsView report={report} price={price} />
       : <NewsTradesView trades={visibleTrades} byTrade={byTrade} />}
   </WidgetPanel>;
 }
 
-function NewsStatsView({ report }: { report: ReturnType<typeof newsImpactReport> }) {
+function NewsStatsView({ report, price }: { report: ReturnType<typeof newsImpactReport>; price: NewsPriceStats | null }) {
   const { t } = useI18n();
   const [view, setView] = useState<View>("event");
   const bucketRows: Row[] = BUCKETS.map(bucket => ({ key: bucket, label: t(BUCKET_LABEL[bucket]), hint: t(BUCKET_HINT[bucket]), stats: report.buckets[bucket] }));
@@ -101,6 +103,7 @@ function NewsStatsView({ report }: { report: ReturnType<typeof newsImpactReport>
 
   return <div className="space-y-5">
     {table(bucketRows, t("Trades by news"))}
+    {price && <PriceAtRelease stats={price} />}
     <div>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-[11px] text-muted-foreground">{t("Near red news only; a trade near two releases counts in both rows.")}</p>
@@ -201,5 +204,26 @@ function NewsTradesView({ trades, byTrade }: { trades: JournalTrade[]; byTrade: 
         </li>;
       })}</ul>}
     {left > 0 && <Button variant="secondary" size="sm" className="w-full" onClick={() => setShown(limit + page)}>{t("Show {count} more", { count: Math.min(left, page) })}</Button>}
+  </div>;
+}
+
+/** Positions open at a red release: did the release move them for or against (ADR 0032)? */
+function PriceAtRelease({ stats }: { stats: NewsPriceStats }) {
+  const { t } = useI18n();
+  if (!stats.trades) return <p className="text-xs text-muted-foreground">{t("Price around releases: no candles for these trades yet.")}</p>;
+  const cell = (label: string, value: string, color?: string) => <div className="min-w-0 rounded-lg border border-border/60 px-2 py-1.5">
+    <div className="truncate text-[11px] text-muted-foreground">{label}</div>
+    <div className="text-sm font-semibold tabular-nums" style={color ? { color } : undefined}>{value}</div>
+  </div>;
+  return <div title={stats.trades < MIN_SAMPLE ? t("Small sample") : undefined} className={stats.trades < MIN_SAMPLE ? "opacity-70" : undefined}>
+    <p className="mb-1 text-[11px] text-muted-foreground">{t("Open at a red release · {count} positions · move after the release, in R", { count: stats.trades })}</p>
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {cell(t("Helped"), String(stats.helped), GREEN)}
+      {cell(t("Hurt"), String(stats.hurt), RED)}
+      {cell(t("Neutral"), String(stats.neutral))}
+      {cell(t("Avg after"), signedR(stats.avgAfterR), tone(stats.avgAfterR)?.color)}
+      {cell("MFE", signedR(stats.avgMfeR), GREEN)}
+      {cell("MAE", signedR(stats.avgMaeR), RED)}
+    </div>
   </div>;
 }
