@@ -21,7 +21,7 @@ Supabase (Postgres 17), проєкт `mqvault-dev`. Схему знято з ж�
 | `market_quotes` | Останні bid/ask 28 пар + XAUUSD з MT5 на сервері, одна строка на символ ([ADR 0030](../decisions/0030-currency-strength-indicator.md)) | PK `symbol`, `bid`, `ask`, `quote_time`, `received_at`; читає лише власник, пише лише `api/market/sync` |
 | `market_bars` | H1/D1-свічки USD-ніг для сили валют (70 / 420 днів, старіші видаляються) | PK (`symbol`, `timeframe`, `open_time`), OHLC; читає лише власник |
 | `trade_news_links` | Зв'язок угод із новинами | `trade_id`, `news_event_id`, `minutes_diff`, `relation_type`, `window_minutes` |
-| `market_instruments` | Список інструментів для вкладки Market | `provider` (binance/twelve-data), `provider_symbol`, `is_active`, `sort_order` |
+| `market_instruments` | Каталог інструментів (вибір у ручній угоді, правило «ядро інструментів»); котирувань звідси більше ніхто не тягне (MQ-30) | `provider` (binance/twelve-data), `provider_symbol`, `is_active`, `sort_order` |
 | `journal_layout_preferences` | Розкладка колонок журналу | PK `user_id`, `layout` jsonb ≤ 4 КБ, `revision` (оптимістичний контроль) |
 | `dashboard_layout_preferences` | Розкладка віджетів «Огляду» | PK `user_id`, `layout` jsonb ≤ 8 КБ, `revision` |
 | `bridge_*` (7 таблиць) | MQVault Bridge: підключені ПК, рахунки MT5, сирі deals/ордери, зв'язок позиція → угода | Застосовано 2026-11-08 (міграція `20261108204347 mt5_bridge`); порожні до підключення першого ПК; див. [features/mt5-bridge.md §6, §9.4](../features/mt5-bridge.md) |
