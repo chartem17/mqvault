@@ -181,3 +181,49 @@ test("sync payload: validates, deduplicates and refuses a clock that disagrees w
   assert.equal(parseMarketSync({ offset_min: 120, quotes: "x" }, ZONE, NOW).status, 400);
   assert.equal(parseMarketSync([], ZONE, NOW).status, 400);
 });
+
+test("sync payload: window_bars accept canonical news-window symbols (indices too) and only M5/M1", () => {
+  const body = {
+    offset_min: 120,
+    window_bars: [
+      { symbol: "US100", tf: "M5", time: "2026-12-03 14:30:00", open: 21000, high: 21050, low: 20990, close: 21040 },
+      { symbol: "us100", tf: "M5", time: "2026-12-03 14:30:00", open: 21000, high: 21060, low: 20990, close: 21055 },
+      { symbol: "JP225", tf: "M5", time: "2026-12-03 14:35:00", open: 39000, high: 39010, low: 38990, close: 39005 },
+      { symbol: "USTEC", tf: "M5", time: "2026-12-03 14:30:00", open: 1, high: 1, low: 1, close: 1 },
+      { symbol: "XAGUSD", tf: "H1", time: "2026-12-03 14:00:00", open: 30, high: 31, low: 29, close: 30 },
+      { symbol: "XAGUSD", tf: "M5", time: "2024-01-01 00:00:00", open: 30, high: 31, low: 29, close: 30 },
+      { symbol: "GER40", tf: "M5", time: "2026-12-03 14:30:00", open: 20000, high: 19990, low: 20010, close: 20000 },
+    ],
+  };
+  const parsed = parseMarketSync(body, ZONE, NOW);
+  assert.deepEqual(parsed.quotes, []);
+  assert.deepEqual(parsed.bars, []);
+  assert.deepEqual(parsed.windowBars, [
+    { symbol: "US100", timeframe: "M5", open_time: "2026-12-03T12:30:00.000Z", open: 21000, high: 21060, low: 20990, close: 21055 },
+    { symbol: "JP225", timeframe: "M5", open_time: "2026-12-03T12:35:00.000Z", open: 39000, high: 39010, low: 38990, close: 39005 },
+  ]);
+  assert.deepEqual(parsed.invalid, { "unknown window symbol": 1, "bad window timeframe": 1, "bad window bar time": 1, "bad OHLC": 1 });
+  assert.equal(parseMarketSync({ offset_min: 120, window_bars: {} }, ZONE, NOW).status, 400);
+});
+
+test("symbol catalogue: broker spellings map to one canonical name", () => {
+  const { canonicalSymbol, lookupSymbol, NEWS_PRICE_SYMBOLS, MARKET_SYMBOLS, CANONICAL_SYMBOL } = require("../.tmp-currency-strength-tests/lib/market/symbols.js");
+  assert.equal(canonicalSymbol("NDX100"), "US100");
+  assert.equal(canonicalSymbol("USTEC"), "US100");
+  assert.equal(canonicalSymbol("NAS100.raw"), "US100");
+  assert.equal(canonicalSymbol("DJI30cash"), "US30");
+  assert.equal(canonicalSymbol("GER30"), "GER40");
+  assert.equal(canonicalSymbol("DE40"), "GER40");
+  assert.equal(canonicalSymbol("FTSE100"), "UK100");
+  assert.equal(canonicalSymbol("JPN225"), "JP225");
+  assert.equal(canonicalSymbol("eurusd.m"), "EURUSD");
+  assert.equal(canonicalSymbol("EUR/USD"), "EURUSD");
+  assert.equal(canonicalSymbol("XAUUSD.raw"), "XAUUSD");
+  assert.equal(canonicalSymbol("GOLD"), null, "GOLD is a stock on MetaQuotes-Demo");
+  assert.equal(canonicalSymbol("BTCUSD"), null);
+  assert.deepEqual(lookupSymbol("UK100").currencies, ["GBP"]);
+  assert.deepEqual(lookupSymbol("JP225").currencies, ["JPY"]);
+  assert.equal(MARKET_SYMBOLS.filter(s => s.class === "fx").length, 28);
+  for (const s of MARKET_SYMBOLS) assert.match(s.symbol, CANONICAL_SYMBOL);
+  for (const s of NEWS_PRICE_SYMBOLS) assert.equal(canonicalSymbol(s), s);
+});
