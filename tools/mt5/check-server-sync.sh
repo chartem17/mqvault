@@ -79,4 +79,4 @@ echo "   найбільші процеси (RSS, МБ):"
 ps -eo rss=,user=,comm= --sort=-rss | head -6 | awk '{ printf "   %6.0f  %-8s %s\n", $1/1024, $2, $3 }'
 
 echo "== історія котирувань MT5 на диску"
-du -sh "$MT5_DIR"/bases/*/history 2>/dev/null | sed 's/^/   /' || echo "   немає bases/*/history"
+for h in "$MT5_DIR"/[Bb]ases/*/history; do [ -d "$h" ] && du -sh "$h" | sed "s/^/   /"; done
