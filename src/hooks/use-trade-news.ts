@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import type { TradeNewsSummary } from "@/lib/news/news-trades";
+import type { NewsPriceMove } from "@/lib/news/news-price";
 
-export type TradeNewsMap = Map<string, TradeNewsSummary>;
+/** A trade's news links plus, when the server has candles, how its price moved around each red release (ADR 0032). */
+export type TradeNewsWithPrice = TradeNewsSummary & { price?: NewsPriceMove[] };
+export type TradeNewsMap = Map<string, TradeNewsWithPrice>;
 type Loaded = { byTrade: TradeNewsMap | null; error: boolean };
 
 // One request per trade-set key, shared by every component that shows news (journal, modal, widget, rules).
@@ -13,7 +16,7 @@ function load(key: string): Promise<Loaded> {
   if (cache?.key === key) return cache.promise;
   const promise = fetch("/api/news-impact", { cache: "no-store", credentials: "same-origin" })
     .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-    .then((payload: { trades?: TradeNewsSummary[]; coverage?: unknown }): Loaded => {
+    .then((payload: { trades?: TradeNewsWithPrice[]; coverage?: unknown }): Loaded => {
       if (!Array.isArray(payload?.trades)) throw new Error("Invalid news payload");
       // No calendar rows in range means "not checked", not "no news".
       if (!payload.coverage) return { byTrade: null, error: false };
