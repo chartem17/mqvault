@@ -115,3 +115,16 @@ test("a disabled trading-system rule no longer marks the trade", () => {
   assert.deepEqual(marks.get("late").violations, []);
   assert.equal(marks.get("late").onPlan, true);
 });
+
+const { parseConflictChoices, applyConflictChoices } = require("../.tmp-trading-system-tests/lib/strategy-control/trading-system.js");
+
+test("the owner picks per conflict; nothing picked keeps the strategy", () => {
+  assert.deepEqual(parseConflictChoices(undefined), {});
+  assert.deepEqual(parseConflictChoices({ minRR: "playbook" }), { minRR: "playbook" });
+  assert.equal(parseConflictChoices({ minRR: "both" }), null);
+  assert.equal(parseConflictChoices({ timezone: "playbook" }), null);
+  const migration = migratePlaybookToStrategy({ ...DEFAULT_PLAYBOOK, maxTradesPerDay: 3, minRR: 2 }, { rules: [rule("max_trades_per_day", { limit: 5 }), rule("min_planned_rr", { min_rr: 3 })] });
+  const rules = applyConflictChoices(migration, { maxTradesPerDay: "playbook" });
+  assert.equal(rules.find(item => item.ruleType === "max_trades_per_day").params.limit, 3);
+  assert.equal(rules.find(item => item.ruleType === "min_planned_rr").params.min_rr, 3);
+});

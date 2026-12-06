@@ -2048,4 +2048,14 @@ export const uk: Dictionary = {
   "Helped": "Допомогла",
   "Hurt": "Зашкодила",
   "Avg after": "Середнє після",
+  // Playbook → strategies (ADR 0033)
+  "Move the Playbook into your strategies": "Перенести Playbook у стратегії",
+  "Rules now live in one place: the account strategy. Windows, the risk ladder and plan checks are added to {count} strategies; nothing you set in a strategy is overwritten.": "Правила тепер живуть в одному місці — у стратегії рахунку. Вікна, драбина ризику й перевірки планів додаються до стратегій ({count}); нічого, що ви задали в стратегії, не перезаписується.",
+  "Move": "Перенести",
+  "These numbers differ. Pick which to keep:": "Ці числа різні. Оберіть, яке лишити:",
+  "Strategy: {value}": "Стратегія: {value}",
+  "Playbook: {value}": "Playbook: {value}",
+  "Some Playbook values were above what a strategy rule allows and were brought to the limit.": "Деякі значення Playbook були більші, ніж дозволяє правило стратегії, і їх зведено до межі.",
+  "Could not move the Playbook. Strategies already moved stay moved; try again for the rest.": "Не вдалося перенести Playbook. Уже перенесені стратегії лишаються перенесеними; спробуйте ще раз для решти.",
+  "Stops per day": "Стопів на день",
 };

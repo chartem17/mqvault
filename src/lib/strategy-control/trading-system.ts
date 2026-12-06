@@ -155,3 +155,30 @@ export function assessmentsFromAnalysis(analysis: StrategyAnalysis, assessed: Re
   }
   return out;
 }
+
+export type ConflictKey = RuleOwnedKey;
+export const CONFLICT_KEYS = Object.keys(RULE_OWNED) as ConflictKey[];
+/** The owner's pick for each conflict; a key left out keeps the strategy's value. */
+export type ConflictChoices = Partial<Record<ConflictKey, "strategy" | "playbook">>;
+
+/** Reads `{ maxTradesPerDay: "playbook", … }` from a request; unknown keys or values are an error (null). */
+export function parseConflictChoices(value: unknown): ConflictChoices | null {
+  if (value === undefined) return {};
+  const input = record(value);
+  if (!input) return null;
+  const out: ConflictChoices = {};
+  for (const [key, pick] of Object.entries(input)) {
+    if (!(CONFLICT_KEYS as string[]).includes(key) || (pick !== "strategy" && pick !== "playbook")) return null;
+    out[key as ConflictKey] = pick;
+  }
+  return out;
+}
+
+/** The migration's rules with the owner's picks applied: "playbook" replaces the strategy's value with the Playbook's. */
+export function applyConflictChoices(migration: SystemMigration, choices: ConflictChoices): RuleInstance[] {
+  return migration.rules.map(rule => {
+    const conflict = migration.conflicts.find(item => item.ruleType === rule.ruleType);
+    if (!conflict || choices[conflict.key] !== "playbook") return rule;
+    return { ...rule, params: { ...rule.params, [PARAM[conflict.key]]: conflict.playbook } };
+  });
+}
