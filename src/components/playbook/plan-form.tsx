@@ -6,7 +6,7 @@ import { Check, Lock, X } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useTrades } from "@/hooks/use-trades";
 import { useTimezone } from "@/components/providers/timezone-provider";
-import { PreSessionChecklist } from "@/components/home/pre-session-checklist";
+import { PreSessionChecklist } from "@/components/playbook/pre-session-checklist";
 import { zonedParts } from "@/lib/time/timezone";
 import { PlanRejected } from "@/hooks/use-playbook";
 import { useMediaQuery, PHONE_QUERY } from "@/hooks/use-media-query";
