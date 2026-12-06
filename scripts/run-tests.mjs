@@ -68,7 +68,8 @@ const builds = [
   [["src/lib/i18n/core.ts", "src/lib/i18n/uk.ts"], ".tmp-i18n-tests", ["--strict"]],
   [["src/lib/news/economic-calendar.ts"], ".tmp-economic-calendar-tests", ["--strict"]],
   [["src/lib/news/news-trades.ts"], ".tmp-news-trades-tests", ["--strict"]],
-  [["src/lib/market/currency-strength.ts", "src/lib/market/market-sync.ts", "src/lib/time/timezone.ts", "src/lib/bridge/broker-clock.ts"], ".tmp-currency-strength-tests", [...dom, "--strict"]],
+  [["src/lib/news/news-price.ts", "src/lib/journal/trade-financials.ts"], ".tmp-news-price-tests", [...dom, "--strict"]],
+  [["src/lib/market/currency-strength.ts", "src/lib/market/market-sync.ts", "src/lib/market/symbols.ts", "src/lib/time/timezone.ts", "src/lib/bridge/broker-clock.ts"], ".tmp-currency-strength-tests", [...dom, "--strict"]],
   [["src/lib/playbook/config.ts", "src/lib/playbook/engine.ts", "src/lib/playbook/plans.ts", "src/lib/playbook/discipline.ts"], ".tmp-playbook-tests", [...dom, "--strict"]],
   [["src/lib/bridge/signature.ts", "src/lib/bridge/pairing.ts", "src/lib/bridge/broker-clock.ts", "src/lib/bridge/deals-to-trades.ts", "src/lib/bridge/trade-sync.ts", "src/lib/bridge/account-match.ts", "src/lib/bridge/device-payload.ts"], ".tmp-bridge-tests", [...dom, "--strict"]],
 ];
