@@ -32,7 +32,7 @@ const builds = [
   [["src/lib/strategy-control/custom-rules.ts"], ".tmp-custom-rules-tests", [...dom, "--strict"]],
   [["src/lib/journal/trade-idea.ts"], ".tmp-trade-idea-tests", [...dom, "--strict"]],
   [["src/lib/strategy-control/strategy-storage.ts"], ".tmp-strategy-storage-tests", [...dom, "--strict"]],
-  [["src/lib/strategy-control/trading-system.ts", "src/lib/strategy-control/strategy-storage.ts"], ".tmp-trading-system-tests", [...dom, "--strict"]],
+  [["src/lib/strategy-control/trading-system.ts", "src/lib/strategy-control/strategy-storage.ts", "src/lib/strategy-control/engine.ts"], ".tmp-trading-system-tests", [...dom, "--strict"]],
   [["src/lib/journal/csv-import.ts"], ".tmp-csv-import-tests", [...dom, "--strict"]],
   [["src/lib/journal/screenshot-gallery.ts"], ".tmp-screenshot-gallery-tests", dom],
   [["src/lib/journal/performance-breakdown.ts"], ".tmp-performance-breakdown-tests", dom],

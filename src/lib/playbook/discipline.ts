@@ -64,7 +64,7 @@ export function disciplineFromInput(input: unknown, now = new Date()): TradeDisc
 
 export type DisciplineTrade = PlaybookTrade & { discipline?: TradeDiscipline | null };
 export type Violation = { code: ViolationCode; auto: boolean };
-export type TradeAssessment = { tradeId: string; planId: string | null; onPlan: boolean; violations: Violation[]; stagnation: boolean; expectedRiskPct: number | null };
+export type TradeAssessment = { tradeId: string; planId: string | null; onPlan: boolean; violations: Violation[]; stagnation: boolean; expectedRiskPct: number | null; /** Auto checks the trade had the data for (ADR 0033: rules use it to tell "followed" from "not checked"). */ checked: ViolationCode[] };
 
 function dayOf(iso: string, tz: string) { try { return zonedParts(iso, tz).date; } catch { return ""; } }
 
@@ -73,6 +73,8 @@ export function assessTrades(trades: readonly DisciplineTrade[], plans: readonly
   const planById = new Map(plans.map(plan => [plan.id, plan]));
   const auto = new Map<string, Set<ViolationCode>>(trades.map(trade => [trade.id, new Set()]));
   const add = (id: string, code: ViolationCode) => auto.get(id)?.add(code);
+  const checks = new Map<string, Set<ViolationCode>>(trades.map(trade => [trade.id, new Set<ViolationCode>(["no_plan", "outside_window", "trade_limit", "loss_limit"])]));
+  const check = (id: string, code: ViolationCode) => checks.get(id)?.add(code);
   const byAccount = new Map<string, DisciplineTrade[]>();
   for (const trade of trades) byAccount.set(trade.account_id, [...(byAccount.get(trade.account_id) ?? []), trade]);
   const expected = new Map<string, number>();
@@ -109,23 +111,27 @@ export function assessTrades(trades: readonly DisciplineTrade[], plans: readonly
     // R:R at entry: the initial stop, not the last one (a stop moved to break-even or trailed would hide or fake a low R:R).
     const entry = toPrice(trade.entry_price), stop = toPrice(trade.initial_stop_loss) ?? toPrice(trade.stop_loss), take = toPrice(trade.take_profit);
     const rr = planRR(trade.direction, entry, stop, take);
+    if (rr !== null) check(trade.id, "low_rr");
     if (rr !== null && rr < config.minRR && !(plan && take === null)) add(trade.id, "low_rr");
     const exception = plan?.risk_exception && plan.risk_exception !== "none" ? plan.risk_exception : trade.discipline?.exception ?? null;
     const rule = expected.get(trade.id) ?? null;
     if (typeof trade.risk_percent === "number" && rule !== null) {
+      check(trade.id, "risk_rule");
       const off = exception ? trade.risk_percent > config.maxRiskPct + config.riskTolerancePct : Math.abs(trade.risk_percent - rule) > config.riskTolerancePct;
       if (off) add(trade.id, "risk_rule");
     }
     if (plan && take !== null) {
+      check(trade.id, "moved_target");
       const slack = Math.abs(plan.entry - plan.stop) * 0.1;
       if (plan.direction === "Long" ? take > plan.target + slack : take < plan.target - slack) add(trade.id, "moved_target");
     }
+    if (trade.close_reason && typeof trade.result_r === "number") check(trade.id, "manual_close_be");
     if (trade.close_reason === "manual" && typeof trade.result_r === "number" && Math.abs(trade.result_r) < config.breakevenR) add(trade.id, "manual_close_be");
 
     const autoCodes = auto.get(trade.id) ?? new Set<ViolationCode>();
     const violations: Violation[] = [...autoCodes].map(code => ({ code, auto: true }));
     for (const code of trade.discipline?.violations ?? []) if (!autoCodes.has(code)) violations.push({ code, auto: false });
-    out.set(trade.id, { tradeId: trade.id, planId, onPlan: Boolean(plan) && violations.length === 0, violations, stagnation: trade.discipline?.stagnation === true, expectedRiskPct: rule });
+    out.set(trade.id, { tradeId: trade.id, planId, onPlan: Boolean(plan) && violations.length === 0, violations, stagnation: trade.discipline?.stagnation === true, expectedRiskPct: rule, checked: [...(checks.get(trade.id) ?? [])] });
   }
   return out;
 }

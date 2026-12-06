@@ -128,6 +128,8 @@ test("assessTrades finds data-visible violations and merges manual ones", () => 
   const p2 = plan({ created_at: kyiv("2026-11-17", "09:58") });
   const a2 = assessTrades([movedTarget], [p2], matchPlans([p2], [movedTarget], cfg), cfg);
   assert.deepEqual(a2.get("mt").violations.map(v => v.code), ["moved_target"]);
+  assert.ok(a2.get("mt").checked.includes("moved_target"), "a trade with a plan and a take profit is checked for the target");
+  assert.ok(!assessed.get(noPlan.id).checked.includes("moved_target"), "no plan: the target is not checked");
   const summary = disciplineSummary(trades, assessed, 0, Infinity);
   assert.deepEqual([summary.trades, summary.onPlan, summary.onPlanPct, summary.onPlanR, summary.stagnation, summary.stagnationR], [4, 1, 25, 2, 1, 0.02]);
 });
