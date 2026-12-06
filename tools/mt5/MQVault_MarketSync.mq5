@@ -25,6 +25,10 @@ input int    InpPollSeconds = 10;                                 // Send change
 input int    InpH1Days      = 70;                                 // Backfill: days of H1 candles
 input int    InpD1Days      = 420;                                // Backfill: days of D1 candles
 input int    InpBatchBars   = 1500;                               // Candles per request during backfill
+input string InpNewsSymbols      = MKT_NEWS_DEFAULT_SYMBOLS;         // News windows (ADR 0032): canonical symbols, empty = off
+input string InpNewsSymbolMap    = MKT_NEWS_DEFAULT_MAP;             // Canonical=server name where they differ
+input int    InpNewsBackfillDays = 90;                               // First start: days of windows to backfill
+input int    InpNewsMaxGrowthMB  = 100;                              // Pause while terminal memory grew more than this
 
 int OnInit()
   {
@@ -33,6 +37,12 @@ int OnInit()
      {
       Alert("MQVault market sync: " + problem);
       return INIT_PARAMETERS_INCORRECT;
+     }
+   if(InpNewsSymbols != "")
+     {
+      string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxGrowthMB);
+      if(newsProblem != "")
+         Print("MQVault news windows disabled: " + newsProblem);
      }
    // The first timer (in 5 s) does the backfill, so attaching the EA never blocks the terminal.
    EventSetTimer(5);
@@ -49,7 +59,7 @@ void OnDeinit(const int reason)
 void OnTimer()
   {
    MktTimer();
-   Comment("MQVault market sync\n" + MktStatusLine());
+   Comment("MQVault market sync\n" + MktStatusLine() + "\n" + MktNewsStatusLine());
   }
 
 void OnTick() {}

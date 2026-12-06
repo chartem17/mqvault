@@ -89,9 +89,12 @@ string MktJoin(const string &items[], const int from, const int count)
    return out;
   }
 
-bool MktPost(const string quotesJson, const string barsJson)
+bool MktPost(const string quotesJson, const string barsJson, const string windowJson = "")
   {
-   string body = "{\"offset_min\":" + IntegerToString(MktOffsetMinutes()) + ",\"quotes\":[" + quotesJson + "],\"bars\":[" + barsJson + "]}";
+   string body = "{\"offset_min\":" + IntegerToString(MktOffsetMinutes()) + ",\"quotes\":[" + quotesJson + "],\"bars\":[" + barsJson + "]";
+   if(windowJson != "")
+      body += ",\"window_bars\":[" + windowJson + "]";
+   body += "}";
    char data[];
    int len = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8);
    if(len > 0)
@@ -277,6 +280,13 @@ void MktTimer()
    datetime now = TimeLocal();
    if(now < g_mktNextRun)
       return;
+   // Right after a restart the server clock (and so offset_min) is not known yet: the server would refuse with 409.
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+     {
+      g_mktStatus = "waiting for the broker connection";
+      g_mktNextRun = now + 5;
+      return;
+     }
    if(!g_mktBackfillDone)
      {
       g_mktBackfillDone = MktBackfill();
@@ -284,7 +294,305 @@ void MktTimer()
       return;
      }
    MktSendChanges();
+   MktNewsTimer();
    g_mktNextRun = now + g_mktPollSec;
+  }
+
+
+//+------------------------------------------------------------------+
+//| News windows (ADR 0032, MQ-31): M5 candles only around releases.  |
+//| A red release gives ±120 min, a medium one ±30 min, for every     |
+//| instrument moved by its currency; overlapping windows merge.      |
+//| The EA walks a cursor through time one slice (≤ 1 day) a minute: |
+//| backfill first, then live, sending only closed candles. The       |
+//| cursor is kept in MQL5/Files so a restart does not resend.        |
+//+------------------------------------------------------------------+
+#define MKT_NEWS_DEFAULT_SYMBOLS "EURUSD,GBPUSD,AUDUSD,NZDUSD,USDCAD,USDCHF,USDJPY,XAUUSD,XAGUSD,US100,US30,US500,GER40,UK100,JP225"
+#define MKT_NEWS_DEFAULT_MAP     "US100=USTEC,GER40=DE40,JP225=JPN225"
+#define MKT_NEWS_CURSOR_FILE     "mqvault_news_cursor.txt"
+string   MKT_NEWS_CCY[8] = {"USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"};
+
+bool     g_newsOn        = false;
+string   g_newsSymbols[];     // canonical names (what the server stores)
+string   g_newsBroker[];      // names on this MT5 server
+string   g_newsCcy[];         // calendar currencies of each symbol, "USD,EUR"
+datetime g_newsCursor    = 0; // server time: everything before is sent
+int      g_newsMaxGrowMb = 100;   // pause while the terminal grew more than this since the first slice
+int      g_newsBaseMb    = 0;     // TERMINAL_MEMORY_USED at the first slice (Wine reports more than the cgroup sees)
+int      g_newsSliceSec  = 86400;
+datetime g_newsNextRun   = 0;
+long     g_newsBarsSent  = 0;
+string   g_newsStatus    = "off";
+int      g_newsTries     = 0;     // failed history reads of the current slice
+
+// Calendar currencies of a canonical symbol (as src/lib/market/symbols.ts).
+string MktNewsCurrencies(const string sym)
+  {
+   if(sym == "XAUUSD" || sym == "XAGUSD" || sym == "US100" || sym == "US30" || sym == "US500")
+      return "USD";
+   if(sym == "GER40")
+      return "EUR";
+   if(sym == "UK100")
+      return "GBP";
+   if(sym == "JP225")
+      return "JPY";
+   if(StringLen(sym) == 6)
+      return StringSubstr(sym, 0, 3) + "," + StringSubstr(sym, 3, 3);
+   return "";
+  }
+
+string MktNewsBrokerName(const string sym, const string map)
+  {
+   string pairs[];
+   int n = StringSplit(map, ',', pairs);
+   for(int i = 0; i < n; i++)
+     {
+      string kv[];
+      if(StringSplit(pairs[i], '=', kv) != 2)
+         continue;
+      StringTrimLeft(kv[0]);
+      StringTrimRight(kv[0]);
+      StringTrimLeft(kv[1]);
+      StringTrimRight(kv[1]);
+      if(kv[0] == sym)
+         return kv[1];
+     }
+   return sym + g_mktSuffix;
+  }
+
+void MktNewsSaveCursor()
+  {
+   int h = FileOpen(MKT_NEWS_CURSOR_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
+   if(h == INVALID_HANDLE)
+      return;
+   FileWriteString(h, IntegerToString((long)g_newsCursor));
+   FileClose(h);
+  }
+
+datetime MktNewsLoadCursor()
+  {
+   if(!FileIsExist(MKT_NEWS_CURSOR_FILE))
+      return 0;
+   int h = FileOpen(MKT_NEWS_CURSOR_FILE, FILE_READ | FILE_TXT | FILE_ANSI);
+   if(h == INVALID_HANDLE)
+      return 0;
+   datetime t = (datetime)StringToInteger(FileReadString(h));
+   FileClose(h);
+   return t;
+  }
+
+// Call after MktInit. Returns "" when on; symbols the server does not offer are skipped with a log line.
+string MktNewsInit(const string symbols, const string map, const int backfillDays, const int maxGrowthMb)
+  {
+   g_newsOn = false;
+   g_newsMaxGrowMb = maxGrowthMb < 50 ? 50 : maxGrowthMb;
+   g_newsBaseMb = 0;
+   ArrayResize(g_newsSymbols, 0);
+   ArrayResize(g_newsBroker, 0);
+   ArrayResize(g_newsCcy, 0);
+   string parts[];
+   int n = StringSplit(symbols, ',', parts);
+   for(int i = 0; i < n; i++)
+     {
+      string sym = parts[i];
+      StringTrimLeft(sym);
+      StringTrimRight(sym);
+      StringToUpper(sym);
+      string ccy = MktNewsCurrencies(sym);
+      if(sym == "" || ccy == "")
+         continue;
+      string broker = MktNewsBrokerName(sym, map);
+      if(!SymbolSelect(broker, true))
+        {
+         PrintFormat("MQVault news windows: %s (%s) not found on this server, skipped", sym, broker);
+         continue;
+        }
+      int k = ArraySize(g_newsSymbols);
+      ArrayResize(g_newsSymbols, k + 1);
+      ArrayResize(g_newsBroker, k + 1);
+      ArrayResize(g_newsCcy, k + 1);
+      g_newsSymbols[k] = sym;
+      g_newsBroker[k] = broker;
+      g_newsCcy[k] = ccy;
+     }
+   if(ArraySize(g_newsSymbols) == 0)
+      return "no news-window symbols on this server";
+   datetime earliest = TimeTradeServer() - (datetime)MathMax(backfillDays, 1) * 86400;
+   datetime saved = MktNewsLoadCursor();
+   g_newsCursor = saved > earliest ? saved : earliest;
+   g_newsCursor -= g_newsCursor % 300;
+   g_newsNextRun = 0;
+   g_newsOn = true;
+   MktNewsSetStatus(StringFormat("%d symbols, from %s", ArraySize(g_newsSymbols), TimeToString(g_newsCursor)));
+   return "";
+  }
+
+// Adds [from, to) to the sorted, merged window list.
+void MktNewsAddWindow(datetime &starts[], datetime &ends[], const datetime from, const datetime to)
+  {
+   int n = ArraySize(starts);
+   ArrayResize(starts, n + 1);
+   ArrayResize(ends, n + 1);
+   starts[n] = from;
+   ends[n] = to;
+  }
+
+void MktNewsMerge(datetime &starts[], datetime &ends[])
+  {
+   int n = ArraySize(starts);
+   // insertion sort: a slice has a few dozen windows at most
+   for(int i = 1; i < n; i++)
+     {
+      datetime s0 = starts[i], e0 = ends[i];
+      int j = i - 1;
+      while(j >= 0 && starts[j] > s0)
+        {
+         starts[j + 1] = starts[j];
+         ends[j + 1] = ends[j];
+         j--;
+        }
+      starts[j + 1] = s0;
+      ends[j + 1] = e0;
+     }
+   int m = 0;
+   for(int i = 0; i < n; i++)
+     {
+      if(m > 0 && starts[i] <= ends[m - 1])
+        {
+         if(ends[i] > ends[m - 1])
+            ends[m - 1] = ends[i];
+         continue;
+        }
+      starts[m] = starts[i];
+      ends[m] = ends[i];
+      m++;
+     }
+   ArrayResize(starts, m);
+   ArrayResize(ends, m);
+  }
+
+// Windows of one currency's releases that touch [from, to).
+void MktNewsCurrencyWindows(const string ccy, const datetime from, const datetime to, datetime &starts[], datetime &ends[])
+  {
+   MqlCalendarValue values[];
+   if(CalendarValueHistory(values, from - 7200, to + 7200, NULL, ccy) <= 0)
+      return;
+   for(int i = 0; i < ArraySize(values); i++)
+     {
+      MqlCalendarEvent ev;
+      if(!CalendarEventById(values[i].event_id, ev))
+         continue;
+      if(ev.type == CALENDAR_TYPE_HOLIDAY || ev.time_mode != CALENDAR_TIMEMODE_DATETIME)
+         continue;
+      int pad = ev.importance == CALENDAR_IMPORTANCE_HIGH ? 7200 : (ev.importance == CALENDAR_IMPORTANCE_MODERATE ? 1800 : 0);
+      if(pad == 0)
+         continue;
+      datetime ws = values[i].time - pad, we = values[i].time + pad;
+      if(we <= from || ws >= to)
+         continue;
+      MktNewsAddWindow(starts, ends, ws, we);
+     }
+  }
+
+// One slice: closed M5 candles of every symbol inside its windows within [g_newsCursor, sliceEnd).
+void MktNewsTimer()
+  {
+   if(!g_newsOn)
+      return;
+   datetime local = TimeLocal();
+   if(local < g_newsNextRun)
+      return;
+   g_newsNextRun = local + 60;
+   int usedMb = (int)TerminalInfoInteger(TERMINAL_MEMORY_USED);
+   if(g_newsBaseMb == 0)
+     {
+      g_newsBaseMb = usedMb;
+      Print(StringFormat("MQVault news windows: terminal memory at start %d MB, pause above %d MB",
+                         g_newsBaseMb, g_newsBaseMb + g_newsMaxGrowMb));
+     }
+   if(usedMb > g_newsBaseMb + g_newsMaxGrowMb)
+     {
+      MktNewsSetStatus(StringFormat("paused: terminal uses %d MB > %d + %d MB", usedMb, g_newsBaseMb, g_newsMaxGrowMb));
+      return;
+     }
+   datetime closedUntil = TimeTradeServer() - 300;
+   closedUntil -= closedUntil % 300;
+   if(closedUntil <= g_newsCursor)
+      return;
+   datetime sliceEnd = MathMin(g_newsCursor + g_newsSliceSec, closedUntil);
+
+   // Windows per currency once, then per symbol from its currencies.
+   string bars[];
+   for(int k = 0; k < ArraySize(g_newsSymbols); k++)
+     {
+      datetime starts[], ends[];
+      string ccys[];
+      int c = StringSplit(g_newsCcy[k], ',', ccys);
+      for(int j = 0; j < c; j++)
+         MktNewsCurrencyWindows(ccys[j], g_newsCursor, sliceEnd, starts, ends);
+      MktNewsMerge(starts, ends);
+      for(int w = 0; w < ArraySize(starts); w++)
+        {
+         datetime from = MathMax(starts[w], g_newsCursor), to = MathMin(ends[w], sliceEnd);
+         if(to <= from)
+            continue;
+         MqlRates rates[];
+         int got = CopyRates(g_newsBroker[k], PERIOD_M5, from, to - 1, rates);
+         if(got < 0)
+           {
+            // The terminal may still be downloading history; after a few minutes the slice goes without it.
+            if(++g_newsTries < 5)
+              {
+               MktNewsSetStatus(StringFormat("waiting for %s M5 history (error %d)", g_newsBroker[k], GetLastError()));
+               return;   // retry the same slice next minute
+              }
+            continue;
+           }
+         for(int r = 0; r < got; r++)
+            if(rates[r].time >= from && rates[r].time + 300 <= to)
+               MktPush(bars, "{\"symbol\":" + MktJsonStr(g_newsSymbols[k]) + ",\"tf\":\"M5\",\"time\":" + MktJsonStr(MktTimeIso(rates[r].time)) +
+                       ",\"open\":" + MktNewsPrice(g_newsBroker[k], rates[r].open) + ",\"high\":" + MktNewsPrice(g_newsBroker[k], rates[r].high) +
+                       ",\"low\":" + MktNewsPrice(g_newsBroker[k], rates[r].low) + ",\"close\":" + MktNewsPrice(g_newsBroker[k], rates[r].close) + "}");
+        }
+     }
+
+   int total = ArraySize(bars);
+   int batch = g_mktBatch < 100 ? 100 : (g_mktBatch > 4000 ? 4000 : g_mktBatch);
+   for(int from = 0; from < total; from += batch)
+     {
+      int count = MathMin(batch, total - from);
+      if(!MktPost("", "", MktJoin(bars, from, count)))
+        {
+         MktNewsSetStatus("send failed: " + g_mktStatus);
+         PrintFormat("MQVault news windows: send failed (%s)", g_mktStatus);
+         return;   // the cursor stays: the slice is resent (upsert)
+        }
+     }
+   g_newsBarsSent += total;
+   g_newsTries = 0;
+   g_newsCursor = sliceEnd;
+   MktNewsSaveCursor();
+   g_newsStatus = StringFormat("sent to %s · %I64d candles", TimeToString(g_newsCursor), g_newsBarsSent);
+   if(total > 0)
+      PrintFormat("MQVault news windows: %d candles up to %s", total, TimeToString(g_newsCursor));
+  }
+
+string MktNewsPrice(const string broker, const double value)
+  {
+   int digits = (int)SymbolInfoInteger(broker, SYMBOL_DIGITS);
+   return DoubleToString(value, digits > 0 ? digits : 5);
+  }
+
+string MktNewsStatusLine() { return "News windows: " + g_newsStatus; }
+
+// Headless servers show no chart comment: every new kind of status (paused, waiting, send failed) also goes to the
+// Experts log once; repeats of the same kind (e.g. the memory figure changing) stay quiet.
+void MktNewsSetStatus(const string status)
+  {
+   bool newKind = StringSubstr(status, 0, 12) != StringSubstr(g_newsStatus, 0, 12);
+   g_newsStatus = status;
+   if(newKind)
+      Print("MQVault news windows: " + status);
   }
 
 //+------------------------------------------------------------------+

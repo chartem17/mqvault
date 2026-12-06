@@ -3,7 +3,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { safeEqual } from "@/lib/auth/safe-equal";
 import { HISTORY_DAYS } from "@/lib/market/currency-strength";
 import { marketBrokerZone } from "@/lib/market/market-feed";
-import { parseMarketSync } from "@/lib/market/market-sync";
+import { NEWS_BARS_DAYS, parseMarketSync } from "@/lib/market/market-sync";
 
 export const dynamic = "force-dynamic";
 const MAX_BYTES = 1_000_000;
@@ -16,7 +16,9 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
  * POST /api/market/sync — the MT5 EA on the owner's server (tools/mt5/MQVault_MarketSync.mq5) pushes live quotes of
  * the 28 pairs + XAUUSD every ~10 s and H1/D1 candles of the USD legs when a candle opens (ADR 0030).
  * Auth: `Authorization: Bearer <MARKET_SYNC_TOKEN>`, no session — the same scheme as the calendar sync (ADR 0015).
- * Body: { offset_min: server UTC offset in minutes, quotes: [{symbol, bid, ask, time}], bars: [{symbol, tf, time, open, high, low, close}] },
+ * Body: { offset_min: server UTC offset in minutes, quotes: [{symbol, bid, ask, time}], bars: [{symbol, tf, time, open, high, low, close}],
+ * window_bars: [{symbol, tf: "M5", time, open, high, low, close}] } — window_bars are M5 candles around releases (ADR 0032),
+ * canonical symbols, written to market_news_bars and kept NEWS_BARS_DAYS; the EA sends them in their own requests.
  * times as the server's wall clock "YYYY-MM-DD HH:MM:SS". Writes with the service key; candles older than the
  * history the indicator reads are pruned whenever new candles arrive.
  */
@@ -67,5 +69,20 @@ export async function POST(request: Request) {
       if (error) console.error("POST /api/market/sync prune error:", error);
     }
   }
-  return json({ quotes: parsed.quotes.length, bars, invalid: parsed.invalid });
+  let windowBars = 0;
+  for (let i = 0; i < parsed.windowBars.length; i += UPSERT_BATCH) {
+    const batch = parsed.windowBars.slice(i, i + UPSERT_BATCH).map(row => ({ ...row, updated_at: new Date(now).toISOString() }));
+    const { error } = await db.from("market_news_bars").upsert(batch, { onConflict: "symbol,timeframe,open_time" });
+    if (error) {
+      console.error("POST /api/market/sync window bars error:", error);
+      return json({ error: "Failed to write window bars", quotes: parsed.quotes.length, bars, window_bars: windowBars }, 500);
+    }
+    windowBars += batch.length;
+  }
+  if (windowBars) {
+    const before = new Date(now - NEWS_BARS_DAYS * DAY_MS).toISOString();
+    const { error } = await db.from("market_news_bars").delete().lt("open_time", before);
+    if (error) console.error("POST /api/market/sync window prune error:", error);
+  }
+  return json({ quotes: parsed.quotes.length, bars, window_bars: windowBars, invalid: parsed.invalid });
 }

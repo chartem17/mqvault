@@ -34,6 +34,12 @@ input string InpMarketSymbols = MKT_DEFAULT_SYMBOLS;              // Quote symbo
 input string InpMarketSuffix  = "";                               // Broker symbol suffix, e.g. ".m"
 input int    InpMarketPollSec = 10;                               // Send changed quotes every N seconds (min 10)
 
+//--- news windows (ADR 0032): M5 candles around red (±2 h) and medium (±30 min) releases
+input string InpNewsSymbols      = MKT_NEWS_DEFAULT_SYMBOLS;      // Canonical symbols (empty = off)
+input string InpNewsSymbolMap    = MKT_NEWS_DEFAULT_MAP;          // Canonical=server name where they differ
+input int    InpNewsBackfillDays = 90;                            // First start: days of windows to backfill
+input int    InpNewsMaxGrowthMB  = 100;                           // Pause while terminal memory grew more than this
+
 
 bool     g_marketOn     = false;
 datetime g_calNextRun   = 0;
@@ -271,7 +277,7 @@ string CalendarStatusLine()
 //--- events ----------------------------------------------------------
 void ShowStatus()
   {
-   Comment("MQVault server sync\n" + CalendarStatusLine() + "\n" + (g_marketOn ? MktStatusLine() : "Market: off (no InpMarketToken)"));
+   Comment("MQVault server sync\n" + CalendarStatusLine() + "\n" + (g_marketOn ? MktStatusLine() + "\n" + MktNewsStatusLine() : "Market: off (no InpMarketToken)"));
   }
 
 int OnInit()
@@ -312,7 +318,18 @@ int OnInit()
      {
       string problem = MktInit(InpMarketUrl, InpMarketToken, InpMarketSymbols, InpMarketSuffix, InpMarketPollSec, 70, 420, 1500);
       if(problem == "")
+        {
          g_marketOn = true;
+         if(InpNewsSymbols != "")
+           {
+            string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxGrowthMB);
+            if(newsProblem != "")
+              {
+               g_newsStatus = newsProblem;
+               PrintFormat("MQVault news windows disabled: %s", newsProblem);
+              }
+           }
+        }
       else
         {
          g_mktStatus = problem;
