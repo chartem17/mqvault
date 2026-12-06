@@ -49,7 +49,7 @@ src/
       preferences/              timezone, journal-layout, dashboard-layout
       auth/                     login, signup, reset, password, logout, google
       me/                       хто увійшов і які розділи бети йому доступні
-      instruments/, market/quotes/, news/     ринок, котирування, економічні новини
+      instruments/, news/                     каталог інструментів (журнал), економічні новини
       market/sync/, market/strength/          фід MT5 із сервера (машинний токен) і сила валют D/W/M (ADR 0030)
       mt5/{health,history,positions}/         виведені з експлуатації (повертають відповідь про retirement)
   components/
