@@ -91,7 +91,7 @@ export const MARKET_INSTRUMENTS: MarketInstrument[] = [
   crypto("XLMUSDT", "XLM/USDT"),
   crypto("XRPUSDT", "XRP/USDT"),
 
-  // Forex (Twelve Data)
+  // Forex
   fx("AUDCAD"),
   fx("AUDCHF"),
   fx("AUDJPY"),
