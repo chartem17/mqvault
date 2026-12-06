@@ -71,4 +71,12 @@ TLOG="$(find "$MT5_DIR/logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort
 [ -n "$TLOG" ] && text "$TLOG" | grep -iE 'expert|ServerSync|authoriz|webrequest|error' | tail -10 | sed 's/^/   /'
 
 echo "== пам'ять"
-free -h | head -2
+free -h
+# MT5 under its systemd cap (MemoryHigh/MemoryMax): current, peak since start and swap (MQ-31 baseline, ADR 0032)
+systemctl show "$SERVICE" -p MemoryCurrent -p MemoryPeak -p MemorySwapCurrent -p MemoryHigh -p MemoryMax \
+  | awk -F= '{ v=$2; if (v ~ /^[0-9]+$/) v=sprintf("%.0f MB", v/1048576); print "   " $1 " = " v }'
+echo "   найбільші процеси (RSS, МБ):"
+ps -eo rss=,user=,comm= --sort=-rss | head -6 | awk '{ printf "   %6.0f  %-8s %s\n", $1/1024, $2, $3 }'
+
+echo "== історія котирувань MT5 на диску"
+for h in "$MT5_DIR"/[Bb]ases/*/history; do [ -d "$h" ] && du -sh "$h" | sed "s/^/   /"; done
