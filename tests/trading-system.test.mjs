@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseSystemSettings, tradingSystemConfig, migratePlaybookToStrategy } = require("../.tmp-trading-system-tests/lib/strategy-control/trading-system.js");
+const { DEFAULT_PLAYBOOK } = require("../.tmp-trading-system-tests/lib/playbook/config.js");
+const { toStrategyProfile, parseSystemInput, StrategyInputError } = require("../.tmp-trading-system-tests/lib/strategy-control/strategy-storage.js");
+
+const rule = (ruleType, params, enabled = true) => ({ ruleType, enabled, params });
+
+test("system settings never store the rule-owned numbers and fall back field by field", () => {
+  const system = parseSystemSettings({ timezone: "Europe/Warsaw", maxTradesPerDay: 9, minRR: 5, baseRiskPct: "x" });
+  assert.equal(system.timezone, "Europe/Warsaw");
+  assert.equal(system.baseRiskPct, DEFAULT_PLAYBOOK.baseRiskPct);
+  assert.ok(!("maxTradesPerDay" in system) && !("maxLossesPerDay" in system) && !("minRR" in system));
+  assert.equal(parseSystemSettings(undefined), null);
+  assert.equal(parseSystemSettings([1, 2]), null);
+});
+
+test("the strategy wins: enabled rules give the limits, system the rest, the fallback fills the gaps", () => {
+  const fallback = { ...DEFAULT_PLAYBOOK, maxTradesPerDay: 3, maxLossesPerDay: 2, minRR: 2, baseRiskPct: 1 };
+  const strategy = {
+    rules: [rule("max_trades_per_day", { limit: 4 }), rule("max_losses_per_day", { limit: 1 }, false), rule("min_planned_rr", { min_rr: 2.5 })],
+    system: { ...parseSystemSettings({}), timezone: "Europe/London", baseRiskPct: 0.75 },
+  };
+  const config = tradingSystemConfig(strategy, fallback);
+  assert.equal(config.maxTradesPerDay, 4);
+  assert.equal(config.maxLossesPerDay, 2, "a disabled rule does not set the limit");
+  assert.equal(config.minRR, 2.5);
+  assert.equal(config.timezone, "Europe/London");
+  assert.equal(config.baseRiskPct, 0.75);
+  assert.equal(tradingSystemConfig(null, fallback), fallback);
+  assert.equal(tradingSystemConfig({ rules: [] }, fallback).timezone, fallback.timezone, "no system yet = old Playbook");
+});
+
+test("migration adds missing rules, keeps the strategy's values and reports conflicts", () => {
+  const playbook = { ...DEFAULT_PLAYBOOK, maxTradesPerDay: 3, maxLossesPerDay: 2, minRR: 2, timezone: "Europe/Kyiv" };
+  const strategy = { rules: [rule("max_trades_per_day", { limit: 5 }), rule("max_losses_per_day", { limit: 2 }, false), rule("risk_range", { min_pct: 0.5, max_pct: 2 })] };
+  const out = migratePlaybookToStrategy(playbook, strategy);
+  assert.deepEqual(out.conflicts, [{ key: "maxTradesPerDay", ruleType: "max_trades_per_day", strategy: 5, playbook: 3 }]);
+  const byType = Object.fromEntries(out.rules.map(item => [item.ruleType, item]));
+  assert.deepEqual(byType.max_trades_per_day, rule("max_trades_per_day", { limit: 5 }), "strategy value kept");
+  assert.deepEqual(byType.max_losses_per_day, rule("max_losses_per_day", { limit: 2 }), "disabled rule turned on with the Playbook value");
+  assert.deepEqual(byType.min_planned_rr, rule("min_planned_rr", { min_rr: 2 }), "missing rule added");
+  assert.ok(byType.risk_range, "other rules untouched");
+  assert.equal(out.system.timezone, "Europe/Kyiv");
+  assert.ok(!("minRR" in out.system));
+  assert.equal(out.changed, true);
+  assert.equal(strategy.rules[1].enabled, false, "input not mutated");
+});
+
+test("migration clamps values the rule library cannot hold and keeps an existing system", () => {
+  const existing = { ...parseSystemSettings({}), timezone: "America/New_York" };
+  const out = migratePlaybookToStrategy({ ...DEFAULT_PLAYBOOK, minRR: 15 }, { rules: [], system: existing });
+  assert.deepEqual(out.clamped, ["minRR"]);
+  assert.equal(out.rules.find(item => item.ruleType === "min_planned_rr").params.min_rr, 10);
+  assert.equal(out.system, existing);
+  const again = migratePlaybookToStrategy({ ...DEFAULT_PLAYBOOK }, { rules: out.rules.map(item => item.ruleType === "min_planned_rr" ? rule("min_planned_rr", { min_rr: 2 }) : item), system: existing });
+  assert.equal(again.changed, false, "a second run changes nothing");
+  assert.deepEqual(again.conflicts, []);
+});
+
+test("stored strategies expose system; requests may set, clear or omit it", () => {
+  const row = { id: "11111111-2222-4333-8444-555555555555", account_id: "a", name: "S", description: null, created_at: "2026-12-06T00:00:00Z", definition: { rules: [], system: { timezone: "Europe/Kyiv", maxTradesPerDay: 7 } } };
+  const profile = toStrategyProfile(row);
+  assert.equal(profile.system.timezone, "Europe/Kyiv");
+  assert.equal(toStrategyProfile({ ...row, definition: { rules: [] } }).system, null);
+  assert.equal(parseSystemInput(undefined), undefined);
+  assert.equal(parseSystemInput(null), null);
+  assert.throws(() => parseSystemInput("x"), StrategyInputError);
+});

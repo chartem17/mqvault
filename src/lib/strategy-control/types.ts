@@ -1,4 +1,5 @@
 import type { CustomRule } from "./custom-rules";
+import type { SystemSettings } from "./trading-system";
 export type TradeDirection = "Long" | "Short";
 export type TradeSession = "Asia" | "London" | "NY" | "Other";
 /** `no_data`: no trade in the period has what the rule needs; `insufficient`: violations on a sample too small to judge. */
@@ -14,7 +15,7 @@ export type RuleDefinition = { ruleType: RuleType; title: string; category: "dis
 export type RuleInstance = { ruleType: RuleType; enabled: boolean; params: Record<string, unknown> };
 /** Chip lists the day review offers for trades of this strategy's account. */
 export type StrategyReviewChips = { setups: string[]; mistakes: string[] };
-export type StrategyProfile = { id: string; name: string; description?: string; createdAt: string; rules: RuleInstance[]; reviewChips?: StrategyReviewChips; /** Own rules built from trade facts (ADR 0028). */ customRules?: CustomRule[] };
+export type StrategyProfile = { id: string; name: string; description?: string; createdAt: string; rules: RuleInstance[]; reviewChips?: StrategyReviewChips; /** Own rules built from trade facts (ADR 0028). */ customRules?: CustomRule[]; /** Trading-system settings beyond the library rules (ADR 0033); null = not migrated yet. */ system?: SystemSettings | null };
 /** `key`: the library rule type, or `custom:<id>` for an own rule. */
 export type RuleFinding = { key: string; ruleType: RuleType | "custom"; title: string; category: string; complianceStatus: ComplianceStatus; impactStatus: ImpactStatus; confidence: Confidence; status: RuleStatus; violations: number; affectedTrades: number; impactR: number; sampleSize: number; compliantCount: number; compliantAvgR: number | null; violatedAvgR: number | null; evidenceTradeIds: string[]; evidenceTrades: Trade[]; message: string; recommendation: string | null };
 export type StrategyAnalysis = { strategyId: string; strategyName: string; period: { start: string; end: string }; trades: number; checkedTrades: number; cleanTrades: number; /** Share of checked trades without violations, %; null when no trade could be checked. */ compliance: number | null; winRate: number | null; totalR: number | null; averageR: number | null; averageRisk: number | null; averagePlannedRR: number | null; medianPlannedRR: number | null; disciplineRisk: number; findings: RuleFinding[]; recommendations: string[] };
