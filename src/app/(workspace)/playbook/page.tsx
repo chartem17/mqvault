@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { PlaybookTab } from "@/components/tabs/playbook-tab";
-
+/** Playbook became the Plans section of the Trading system tab (ADR 0033); old links keep working. */
 export default function PlaybookPage() {
-  return <PlaybookTab />;
+  redirect("/strategy-control?section=plans");
 }

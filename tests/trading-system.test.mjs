@@ -128,3 +128,24 @@ test("the owner picks per conflict; nothing picked keeps the strategy", () => {
   assert.equal(rules.find(item => item.ruleType === "max_trades_per_day").params.limit, 3);
   assert.equal(rules.find(item => item.ruleType === "min_planned_rr").params.min_rr, 3);
 });
+
+const { systemPatch, systemsByAccount } = require("../.tmp-trading-system-tests/lib/strategy-control/trading-system.js");
+
+test("saving the rules form writes the limits into rules and the rest into system", () => {
+  const strategy = { rules: [rule("max_trades_per_day", { limit: 5 }, false), rule("risk_range", { min_pct: 0.5, max_pct: 2 })] };
+  const { rules, system } = systemPatch(strategy, { ...DEFAULT_PLAYBOOK, maxTradesPerDay: 2, maxLossesPerDay: 1, minRR: 3, timezone: "Europe/London" });
+  const byType = Object.fromEntries(rules.map(item => [item.ruleType, item]));
+  assert.deepEqual(byType.max_trades_per_day, rule("max_trades_per_day", { limit: 2 }));
+  assert.deepEqual(byType.max_losses_per_day, rule("max_losses_per_day", { limit: 1 }));
+  assert.deepEqual(byType.min_planned_rr, rule("min_planned_rr", { min_rr: 3 }));
+  assert.ok(byType.risk_range);
+  assert.equal(system.timezone, "Europe/London");
+  assert.equal(tradingSystemConfig({ rules, system }).maxTradesPerDay, 2, "round trip");
+});
+
+test("each account's trading system is its newest strategy", () => {
+  const list = [{ id: "new", accountId: "a", rules: [] }, { id: "b1", accountId: "b", rules: [] }, { id: "old", accountId: "a", rules: [] }];
+  const map = systemsByAccount(list);
+  assert.equal(map.get("a").id, "new");
+  assert.equal(map.get("b").id, "b1");
+});

@@ -147,7 +147,7 @@ export function HomeTab() {
     </section>
 
     <div className="grid gap-12 sm:gap-16 lg:grid-cols-2">
-      <PlaybookStatus state={playbookState} window={playbookWindow} config={playbook.config} onNewPlan={playbook.plansAvailable === false ? undefined : () => router.push("/playbook", { scroll: false })} />
+      <PlaybookStatus state={playbookState} window={playbookWindow} config={playbook.config} onNewPlan={playbook.plansAvailable === false ? undefined : () => router.push("/strategy-control?section=plans", { scroll: false })} />
       <DisciplineMetrics trades={visibleTrades} assessed={playbook.assessed} config={playbook.config} now={now} />
     </div>
 
