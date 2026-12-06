@@ -9,6 +9,7 @@
 2. **MQ-02** — Dependabot PR #72–#77, #80. Чий хід: агент (зібрати пачкою, як `chore/deps-2026-11-26`).
 3. **MQ-03** — міграція `waitlist` не застосована. Чий хід: власник.
 4. **MQ-04** — UI сили валют у Market: draft PR #84. Чий хід: власник (перевірити на preview, злити).
+5. **MQ-30** — Market: компактна інтерактивна сила валют, без старого Watchlist (draft PR #86, stacked на #84). Чий хід: власник (перевірити на preview).
 
 ## Дані з MT5 і календар
 | ID | Задача | Статус | Де | Наступний крок | Чий хід |
@@ -18,6 +19,8 @@
 | MQ-06 | Фід календаря для бота `GET /api/economic-calendar/feed` | ✅ | ADR 0029; бот читає з 2.12 (BOT-01); `CALENDAR_FEED_TOKEN` у Vercel (Production + Preview) | — | — |
 | MQ-07 | `MARKET_SYNC_TOKEN` і міграція `market_feed` | ✅ | ADR 0030, застосовано 3.12 | — | — |
 | MQ-04 | Сила валют: UI у Market → оцінка в угодах → Edge Lab (EL-23) → чекліст → Telegram (BOT-05) | 🔄 | ядро `lib/market/currency-strength.ts` (#78); UI — панель `components/market/currency-strength-panel.tsx`, draft PR #84 | перевірити на preview й злити; далі оцінка в угодах | власник |
+| MQ-30 | Market: пари сили компактно (рядки з прокруткою, ціна MT5, розгортання D/W/M), клік по валюті фільтрує пари, підказки, чипи ринків; старий Watchlist (Binance-крипта, Twelve Data) прибрано за рішенням власника 2026-12-06 | 🔄 | `components/market/currency-strength-panel.tsx`, draft PR #86 (stacked на #84) | перевірити на preview; злити після #84 | власник |
+| MQ-32 | Індекси (US30, NAS100, GER40…) і XAGUSD у фід MT5 для Market | ⬜ | рішення власника 2026-12-06: окремою задачею. Потрібно: міграція (CHECK `symbol ~ '^[A-Z]{6}$'` у `market_quotes`/`market_bars`), прийом у `market-sync.ts`, список символів робота, перевстановлення на сервері; чип «Індекси» в Market уже є (вимкнений). Залежить від MQ-31: розширення робота MT5, `/api/market/sync` і обмеження 6 літер проєктується там (власник хоче FX, метали й індекси; сервер 1 GB) | після MQ-31 | власник |
 | MQ-08 | Старий робот календаря на ПК (ADR 0015) | ⏸ | замінено сервером (ADR 0029/0030) | не запускати разом із сервером | — |
 | MQ-09 | Прибрати `trade_news_links`, `link_trades_to_news`, `news_impact_stats` | ⛔ | не використовуються | лише окремим рішенням | власник |
 
