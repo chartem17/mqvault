@@ -1,19 +1,15 @@
 "use client";
-import { Segmented } from "@/components/ui/segmented";
 import { Button, Select } from "@/components/ui/primitives";
 import { MetricCard } from "@/components/ui/metric-card";
 import { msg } from "@/lib/i18n/core";
 import { surfaceClass } from "@/components/ui/surface-styles";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, RefreshCw } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useTimezone } from "@/components/providers/timezone-provider";
-import { useTrades } from "@/hooks/use-trades";
-import { MyTradesNews } from "@/components/calendar/my-trades-news";
 import { zonedWeekRange } from "@/lib/time/timezone";
 import type { CalendarEvent } from "@/lib/news/economic-calendar";
 type Impact = "high" | "medium" | "low";
-type ViewMode = "calendar" | "trades";
 type EventItem = { id: string; ts: number; currency: string; impact: Impact; title: string; forecast: string; previous: string; actual: string };
 const DAY_MS = 86_400_000;
 const impactStyles: Record<Impact, string> = { high: "border-red/30 bg-red/10 text-red", medium: "border-gold/30 bg-gold/10 text-gold", low: "border-border bg-secondary/30 text-muted-foreground" };
@@ -30,12 +26,10 @@ function weekRange(offset: number, timezone: string) {
   return offset === 0 ? current : zonedWeekRange(current.from + offset * 7 * DAY_MS + 3.5 * DAY_MS, timezone);
 }
 export function CalendarTab() {
-  const { visibleTrades } = useTrades();
   const [weekOffset, setWeekOffset] = useState(0);
   const [raw, setRaw] = useState<CalendarEvent[] | null>(null);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [mode, setMode] = useState<ViewMode>("calendar");
   const [impact, setImpact] = useState<"all" | Impact>("all");
   const [currency, setCurrency] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -47,7 +41,6 @@ export function CalendarTab() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
-    if (mode !== "calendar") return;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API after mount; the state is set when the request settles
     setError(false);
@@ -62,7 +55,7 @@ export function CalendarTab() {
       })
       .catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
-  }, [reloadKey, timezone, weekOffset, mode]);
+  }, [reloadKey, timezone, weekOffset]);
   const events = useMemo<EventItem[]>(() => {
     if (!raw) return [];
     return raw.map(e => ({ id: e.id, ts: new Date(e.time).getTime(), currency: e.currency ?? "", impact: mapImpact(e.impact), title: e.title, forecast: e.forecast || "—", previous: e.previous || "—", actual: e.actual || "—" }))
@@ -79,20 +72,6 @@ export function CalendarTab() {
   const todayCount = events.filter(e => dayKeyFmt.format(new Date(e.ts)) === todayKey).length;
   const highCount = events.filter(e => e.impact === "high").length;
   const nextHigh = events.find(e => e.impact === "high" && e.ts >= now);
-  const jumpedRef = useRef(false);
-  /** "My trades" opens on the week of the latest trade when the current week has none; "Calendar" returns to the current week. */
-  function selectMode(value: ViewMode) {
-    setMode(value);
-    if (value === "calendar") { if (jumpedRef.current) { jumpedRef.current = false; setWeekOffset(0); } return; }
-    if (weekOffset !== 0) return;
-    const times = visibleTrades.map(trade => Date.parse(trade.closed_at ?? trade.opened_at)).filter(Number.isFinite);
-    if (!times.length) return;
-    const latest = Math.max(...times);
-    const currentFrom = weekRange(0, timezone).from;
-    if (latest >= currentFrom) return;
-    jumpedRef.current = true;
-    setWeekOffset(Math.round((zonedWeekRange(latest, timezone).from - currentFrom) / (7 * DAY_MS)));
-  }
   const isCurrentWeek = weekOffset === 0;
   const week = useMemo(() => weekRange(weekOffset, timezone), [weekOffset, timezone]);
   const rangeFmt = useMemo(() => new Intl.DateTimeFormat(intl, { timeZone: timezone, day: "numeric", month: "short" }), [intl, timezone]);
@@ -100,9 +79,8 @@ export function CalendarTab() {
   const loading = raw === null && !error;
   const nav = <div className="flex flex-wrap items-center gap-1.5"><Button variant="secondary" size="icon" type="button" aria-label={t("Previous week")} onClick={() => setWeekOffset(o => o - 1)}><ChevronLeft className="h-3.5 w-3.5" /></Button><span className="min-w-[7.5rem] text-center text-xs text-muted-foreground">{weekLabel}</span><Button variant="secondary" size="icon" type="button" aria-label={t("Next week")} onClick={() => setWeekOffset(o => o + 1)}><ChevronRight className="h-3.5 w-3.5" /></Button>{!isCurrentWeek && <Button variant="secondary" type="button" onClick={() => setWeekOffset(0)}><CalendarDays className="mr-1.5 h-3.5 w-3.5" />{t("This week")}</Button>}</div>;
   return <div className="min-h-full space-y-5 sm:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-xl font-bold">{t("Economic calendar")}</h1><p className="mt-1 text-xs text-muted-foreground">{t("Macro events · news exposure · Trade Vault analytics")}</p></div><div className="flex items-center gap-2"><div className={surfaceClass("flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground")}><Clock3 className="h-3.5 w-3.5" /> {timezone} <span className="text-primary">· {t("MetaTrader 5 calendar")}</span></div>{mode === "calendar" && <Button variant="secondary" size="icon" type="button" aria-label={t("Reload calendar")} onClick={() => setReloadKey(k => k + 1)} ><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /></Button>}</div></div>
-    <div className={surfaceClass("flex flex-wrap items-center gap-2 p-3")}><Segmented aria-label={t("Calendar view")} value={mode} onChange={selectMode} options={[{ value: "calendar" as ViewMode, label: t("Calendar") }, { value: "trades" as ViewMode, label: t("My trades") }]} />{mode === "calendar" && <><div className="h-5 w-px bg-border" />{(["all", "high", "medium", "low"] as const).map(value => <button key={value} type="button" onClick={() => setImpact(value)} className={`rounded-lg border px-3 py-1.5 text-xs ${impact === value ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-secondary/50 text-muted-foreground"}`}>{value === "all" ? t("All impact") : t(IMPACT_LABEL[value])}</button>)}<Select value={currency} onChange={e => setCurrency(e.target.value)} aria-label={t("Filter calendar currency")} className="w-auto"><option value="all">{t("All currencies")}</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</Select></>}</div>
-    {mode === "trades" ? <MyTradesNews week={week} nav={nav} /> : <>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-xl font-bold">{t("Economic calendar")}</h1><p className="mt-1 text-xs text-muted-foreground">{t("Macro events · news exposure · Trade Vault analytics")}</p></div><div className="flex items-center gap-2"><div className={surfaceClass("flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground")}><Clock3 className="h-3.5 w-3.5" /> {timezone} <span className="text-primary">· {t("MetaTrader 5 calendar")}</span></div><Button variant="secondary" size="icon" type="button" aria-label={t("Reload calendar")} onClick={() => setReloadKey(k => k + 1)} ><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /></Button></div></div>
+    <div className={surfaceClass("flex flex-wrap items-center gap-2 p-3")}>{(["all", "high", "medium", "low"] as const).map(value => <button key={value} type="button" onClick={() => setImpact(value)} className={`rounded-lg border px-3 py-1.5 text-xs ${impact === value ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-secondary/50 text-muted-foreground"}`}>{value === "all" ? t("All impact") : t(IMPACT_LABEL[value])}</button>)}<Select value={currency} onChange={e => setCurrency(e.target.value)} aria-label={t("Filter calendar currency")} className="w-auto"><option value="all">{t("All currencies")}</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</Select></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><Summary label={t("Today")} value={!isCurrentWeek ? "—" : loading ? "…" : tn(todayCount, "{count} event", "{count} events")} hint={!isCurrentWeek ? t("Current week only") : t("{count} high impact", { count: events.filter(e => e.impact === "high" && dayKeyFmt.format(new Date(e.ts)) === todayKey).length })} /><Summary label={t("Next high impact")} value={nextHigh ? `${nextHigh.currency} · ${nextHigh.title}` : "—"} hint={nextHigh ? `${dayFmt.format(new Date(nextHigh.ts))} · ${timeFmt.format(new Date(nextHigh.ts))}` : weekOffset < 0 ? t("Past week") : t("None left this week")} /><Summary label={t("News risk this week")} value={t("{count} high impact", { count: highCount })} hint={t("From the weekly feed")} /></div>
       <section className={surfaceClass("overflow-hidden")}><div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border px-4 py-3"><div><h2 className="text-sm font-semibold">{isCurrentWeek ? t("This week") : t("Week")}</h2><p className="mt-0.5 text-xs text-muted-foreground">{tn(filtered.length, "{count} event in current view", "{count} events in current view")}</p></div>{nav}</div>
         {loading && <div className="divide-y divide-border/70" aria-busy="true">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="flex items-center gap-3 px-4 py-4"><div className="h-3 w-12 animate-pulse rounded bg-secondary/60" /><div className="h-3 w-8 animate-pulse rounded bg-secondary/60" /><div className="h-3 flex-1 animate-pulse rounded bg-secondary/60" /></div>)}</div>}
@@ -110,7 +88,6 @@ export function CalendarTab() {
         {!loading && !error && filtered.length === 0 && <div className="px-4 py-10 text-center text-sm text-muted-foreground">{t("No events match these filters.")}</div>}
         {!loading && !error && grouped.map(group => <div key={group.label}><div className="border-b border-border/70 bg-secondary/20 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</div><div className="divide-y divide-border/70">{group.items.map(event => <EventRow key={event.id} event={event} now={now} timeFmt={timeFmt} expanded={selectedId === event.id} onToggle={() => setSelectedId(selectedId === event.id ? null : event.id)} />)}</div></div>)}
       </section>
-    </>}
   </div>;
 }
 function EventRow({ event, now, expanded, onToggle, timeFmt }: { event: EventItem; now: number; expanded: boolean; onToggle: () => void; timeFmt: Intl.DateTimeFormat }) {

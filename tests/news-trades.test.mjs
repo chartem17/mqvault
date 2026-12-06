@@ -162,3 +162,13 @@ test("split by red news at entry or exit", () => {
   assert.equal(split.withoutNews.totalNet, -5);
   assert.equal(split.unchecked, 1);
 });
+
+test("links carry the release's actual / forecast for display only", () => {
+  const released = { ...nfp, actual: "254K", forecast: "140K" };
+  const [s] = m.summarizeTradesNews([trade("t", "EURUSD", -15, 20)], [released, ecb]);
+  const link = s.links.find(l => l.eventId === "nfp");
+  assert.equal(link.actual, "254K");
+  assert.equal(link.forecast, "140K");
+  assert.equal(s.links.find(l => l.eventId === "ecb").actual, null, "missing values stay null");
+  assert.equal(s.bucket, "near_high", "display values do not change the bucket");
+});
