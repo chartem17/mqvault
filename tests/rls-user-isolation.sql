@@ -69,6 +69,7 @@ CREATE FUNCTION public.vault_delete_entity(p_owner_id uuid, p_kind text, p_entit
 \ir ../supabase/migrations/20261129212940_billing.sql
 \ir ../supabase/migrations/20261130010000_waitlist.sql
 \ir ../supabase/migrations/20261203193530_market_feed.sql
+\ir ../supabase/migrations/20261205225336_market_symbols_news_bars.sql
 
 -- Two users: A (owner, linked) and B (invited, linked).
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-0000000000aa', 'a@example.test'), ('00000000-0000-4000-8000-0000000000bb', 'b@example.test');
@@ -89,6 +90,7 @@ INSERT INTO public.news_events (id, title) VALUES ('00000000-0000-4000-8000-0000
 INSERT INTO public.market_instruments (symbol) VALUES ('EURUSD');
 INSERT INTO public.market_quotes (symbol, bid, ask, quote_time) VALUES ('EURUSD', 1.08, 1.0801, now());
 INSERT INTO public.market_bars (symbol, timeframe, open_time, open, high, low, close) VALUES ('EURUSD', 'H1', date_trunc('hour', now()), 1.08, 1.081, 1.079, 1.0805);
+INSERT INTO public.market_news_bars (symbol, timeframe, open_time, open, high, low, close) VALUES ('US100', 'M5', date_trunc('hour', now()), 21000, 21010, 20990, 21005);
 INSERT INTO public.trade_news_links (trade_id, news_event_id) VALUES ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000e1');
 INSERT INTO public.beta_invites (email) VALUES ('c@example.test');
 INSERT INTO public.audit_events (user_id, action, method) VALUES ('00000000-0000-4000-8000-00000000000a', 'sign_in', 'password');
@@ -132,6 +134,8 @@ SELECT tst.expect((SELECT count(*) = 1 FROM public.market_instruments), 'instrum
 SELECT tst.expect((SELECT count(*) = 0 FROM public.market_quotes) AND (SELECT count(*) = 0 FROM public.market_bars), 'the market feed stays with the owner during the beta');
 SELECT tst.denied($$INSERT INTO public.market_quotes (symbol, bid, ask, quote_time) VALUES ('GBPUSD', 1, 1, now())$$, 'B writes market quotes');
 SELECT tst.denied($$DELETE FROM public.market_bars$$, 'B deletes market candles');
+SELECT tst.expect((SELECT count(*) = 0 FROM public.market_news_bars), 'news-window candles stay with the owner during the beta');
+SELECT tst.denied($$INSERT INTO public.market_news_bars (symbol, timeframe, open_time, open, high, low, close) VALUES ('UK100', 'M5', now(), 1, 1, 1, 1)$$, 'B writes news-window candles');
 SELECT tst.expect((SELECT count(*) = 0 FROM public.audit_events), 'B sees no security events of A');
 SELECT tst.denied($$INSERT INTO public.audit_events (user_id, action) VALUES ('00000000-0000-4000-8000-00000000000b', 'sign_in')$$, 'B forges a security event');
 SELECT tst.denied($$DELETE FROM public.audit_events$$, 'B erases security events');
