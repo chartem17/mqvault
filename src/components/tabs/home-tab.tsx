@@ -11,7 +11,7 @@ import { DayDial } from "@/components/home/day-dial";
 import { WeeklySummary } from "@/components/home/weekly-report";
 import { Mt5AccountReview } from "@/components/home/mt5-account-review";
 import { Button } from "@/components/ui/primitives";
-import { greetingFor, lastDays, summarizeToday, unmarkedTrades, type StrategyLimits } from "@/lib/dashboard/home-summary";
+import { greetingFor, lastDays, summarizeToday, unmarkedTrades } from "@/lib/dashboard/home-summary";
 import { sessionStatus } from "@/lib/dashboard/session-status";
 import { formatDateTimeOrDash, zonedParts } from "@/lib/time/timezone";
 import { fmt } from "@/lib/journal/utils-trade";
@@ -23,31 +23,17 @@ import { MonthlyGoals } from "@/components/home/monthly-goals";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { usePlaybook } from "@/hooks/use-playbook";
 import { PlaybookStatus } from "@/components/playbook/playbook-status";
-import { DisciplineMetrics } from "@/components/playbook/discipline-metrics";
+import { PlanForm } from "@/components/playbook/plan-form";
 import { windowAt } from "@/lib/playbook/engine";
 
 const POS = "var(--color-green)", NEG = "var(--color-red)";
 const DISPLAY = { fontFamily: "var(--font-home-display), var(--font-ui), system-ui, sans-serif" } as const;
 
-/** Row of dots: how much of a daily limit is used. The last dot turns red once the limit is reached. */
-function Rail({ label, used, limit, fallback }: { label: string; used: number; limit: number | null; fallback: string }) {
-  const { t } = useI18n();
-  if (limit === null) return <div className="flex items-baseline justify-between gap-6"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="m-0 text-sm text-muted-foreground">{used} · {fallback}</dd></div>;
-  const reached = used >= limit;
-  return <div className="flex items-center justify-between gap-6">
-    <dt className="text-sm text-foreground">{label}</dt>
-    <dd className="m-0 flex items-center gap-3">
-      <span className="flex gap-1.5" aria-hidden="true">{Array.from({ length: Math.min(limit, 12) }).map((_, index) => <span key={index} className="h-2.5 w-2.5 rounded-full border" style={{ borderColor: index < used ? (reached ? NEG : POS) : "var(--color-border)", background: index < used ? (reached ? NEG : POS) : "transparent" }} />)}</span>
-      <span className="min-w-[3.5rem] text-right text-sm tabular-nums" style={{ color: reached ? NEG : undefined }}>{t("{used} of {limit}", { used, limit })}</span>
-    </dd>
-  </div>;
-}
-
 function Figure({ value, label, color }: { value: string; label: string; color?: string }) {
   return <div><p className="m-0 text-[1.65rem] font-medium leading-none tabular-nums" style={{ ...DISPLAY, color }}>{value}</p><p className="mt-2 text-xs text-muted-foreground">{label}</p></div>;
 }
 
-/** Entry page: a welcome, the day as a dial, discipline for today, what still needs a review and the last two weeks. */
+/** Entry page: a welcome, the day as a dial, today by the trading system, what still needs a review and the last two weeks. */
 export function HomeTab() {
   const router = useRouter();
   const { t, tn, intl } = useI18n();
@@ -58,12 +44,9 @@ export function HomeTab() {
   const playbook = usePlaybook();
   // Ticks every minute so the session status and the dial stay current while the page is open.
   const [now, setNow] = useState(() => new Date());
+  const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(id); }, []);
 
-  const limits = useMemo<StrategyLimits>(() => {
-    const value = (type: string) => { const rule = activeStrategy?.rules.find(item => item.ruleType === type && item.enabled); const limit = Number(rule?.params.limit); return Number.isFinite(limit) && limit > 0 ? limit : null; };
-    return { maxTrades: value("max_trades_per_day"), maxLosses: value("max_losses_per_day") };
-  }, [activeStrategy]);
   const allowedSessions = useMemo(() => {
     const rule = activeStrategy?.rules.find(item => item.ruleType === "allowed_sessions" && item.enabled);
     return Array.isArray(rule?.params.sessions) ? (rule.params.sessions as string[]) : null;
@@ -76,7 +59,7 @@ export function HomeTab() {
   }, [activeStrategy]);
   const redNews = useRedNews(now, blackoutMinutes);
   const breakevenR = useBreakevenR();
-  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, limits, breakevenR), [visibleTrades, timezone, now, limits, breakevenR]);
+  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, undefined, breakevenR), [visibleTrades, timezone, now, breakevenR]);
   const days = useMemo(() => lastDays(visibleTrades, timezone, 14, now), [visibleTrades, timezone, now]);
   const unmarked = useMemo(() => unmarkedTrades(visibleTrades), [visibleTrades]);
   const recentUnmarked = useMemo(() => [...unmarked].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 5), [unmarked]);
@@ -105,7 +88,6 @@ export function HomeTab() {
   const sessionLine = status.closed
     ? t("Forex market is closed for the weekend.")
     : status.current && status.current.key !== "off_hours" ? t("The {session} session is on now.", { session: t(status.current.label) }) : t("Outside the main sessions right now.");
-  const limitHit = (today.limits.maxTrades !== null && today.opened >= today.limits.maxTrades) || (today.limits.maxLosses !== null && today.losses >= today.limits.maxLosses);
   const summary = today.opened === 0 && today.closedCount === 0
     ? `${t("No trades yet today.")} ${sessionLine}`
     : today.closedCount > 0 && today.netPnl !== null
@@ -130,31 +112,26 @@ export function HomeTab() {
           <p className="m-0 max-w-[34ch] text-lg leading-relaxed text-muted-foreground">{summary}</p>
         </div>
         <dl className="m-0 max-w-md space-y-4">
-          <Rail label={t("Trades opened")} used={today.opened} limit={today.limits.maxTrades} fallback={activeAccountId === "all" ? t("pick an account for limits") : t("no limit set")} />
-          <Rail label={t("Losing")} used={today.losses} limit={today.limits.maxLosses} fallback={activeAccountId === "all" ? t("pick an account for limits") : t("no limit set")} />
           <div className="flex items-baseline justify-between gap-6"><dt className="text-sm text-foreground">{t("Session")}</dt><dd className="m-0 text-right text-sm text-muted-foreground">{status.closed
             ? <>{t("Market closed")} · {t("opens {time}", { time: status.opensAt ? when(status.opensAt) : "—" })}</>
             : status.current && <><span className="text-foreground">{t(status.current.label)}</span> · {t("until {time}", { time: when(status.current.endsAt) })}{status.allowed !== null && <> · <span style={{ color: status.allowed ? POS : NEG }}>{status.allowed ? t("allowed by the strategy") : t("not in the strategy")}</span></>}</>}
             {status.nextAllowed && <span className="block">{t("Next allowed: {session} at {time}", { session: t(status.nextAllowed.label), time: when(status.nextAllowed.startsAt) })}</span>}
           </dd></div>
-          <NextNewsRow now={now} news={redNews} />
           {activeAccount?.accountType === "prop" && <div className="flex items-baseline justify-between gap-6"><dt className="text-sm text-foreground">{t("Room to daily limit")}</dt><dd className="m-0 text-sm tabular-nums text-muted-foreground">{room ? t("≈ {room} of {limit} {currency}", { room: fmt.money(room.room, 2), limit: fmt.money(room.limit, 2), currency: activeAccount.currency }) : t("not set in the rules")}</dd></div>}
         </dl>
-        <NewsWindowWarning now={now} news={redNews} />
-        {(limitHit || (room !== null && room.room <= 0)) && <p role="status" className="m-0 max-w-md rounded-xl border px-4 py-3 text-sm" style={{ borderColor: NEG, color: NEG }}>{t("Daily limit reached — the strategy says stop for today.")}</p>}
+        {room !== null && room.room <= 0 && <p role="status" className="m-0 max-w-md rounded-xl border px-4 py-3 text-sm" style={{ borderColor: NEG, color: NEG }}>{t("The prop account's daily loss limit is used up — stop for today.")}</p>}
       </div>
       <DayDial trades={todayDots} timezone={timezone} now={now} netToday={today.netPnl} />
     </section>
 
     <div className="grid gap-12 sm:gap-16 lg:grid-cols-2">
-      <PlaybookStatus state={playbookState} window={playbookWindow} config={playbook.config} onNewPlan={playbook.plansAvailable === false ? undefined : () => router.push("/strategy-control?section=plans", { scroll: false })} />
-      <DisciplineMetrics trades={visibleTrades} assessed={playbook.assessed} config={playbook.config} now={now} />
+      <PlaybookStatus title={t("Today by the trading system")} state={playbookState} window={playbookWindow} config={playbook.config}
+        onNewPlan={playbook.plansAvailable === false ? undefined : () => setPlanOpen(true)}
+        rows={<NextNewsRow now={now} news={redNews} />} after={<NewsWindowWarning now={now} news={redNews} />} />
+      <PreSessionChecklist today={todayKey} />
     </div>
 
-    <div className="grid gap-12 sm:gap-16 lg:grid-cols-2">
-      <PreSessionChecklist today={todayKey} />
-      <MonthlyGoals timezone={timezone} now={now} />
-    </div>
+    <MonthlyGoals timezone={timezone} now={now} />
 
     <section aria-label={t("Summary")} className="flex flex-wrap gap-x-14 gap-y-8">
       <Figure value={fmt.usd(net)} label={t("Net P&L")} color={net === 0 ? undefined : net > 0 ? POS : NEG} />
@@ -185,5 +162,6 @@ export function HomeTab() {
     </div>
 
     <WeeklySummary />
+    <PlanForm open={planOpen} accountId={activeAccountId === "all" ? null : activeAccountId} config={playbook.config} stateFor={playbook.accountState} onSave={playbook.createPlan} onClose={() => setPlanOpen(false)} />
   </div>;
 }
