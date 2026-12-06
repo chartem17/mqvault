@@ -5,6 +5,8 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useTimezone } from "@/components/providers/timezone-provider";
 import { msg } from "@/lib/i18n/core";
 import { edgeNewsLinks, type EdgeNewsLink, type NewsRelation, type TradeNewsSummary } from "@/lib/news/news-trades";
+import type { NewsPriceMove, NewsVerdict } from "@/lib/news/news-price";
+import type { TradeNewsWithPrice } from "@/hooks/use-trade-news";
 
 export const RELATION_LABEL: Record<NewsRelation, string> = {
   open_at_release: msg("Open at the release"),
@@ -34,8 +36,31 @@ export function edgeOffsetLabel(edge: "entry" | "exit", minutes: number, t: Retu
 }
 const offsetLabel = (link: EdgeNewsLink, t: ReturnType<typeof useI18n>["t"]) => edgeOffsetLabel(link.edge, link.edgeMinutes, t);
 
+const VERDICT_LABEL: Record<NewsVerdict, string> = { helped: msg("Release helped"), hurt: msg("Release hurt"), neutral: msg("Release neutral") };
+const VERDICT_CLASS: Record<NewsVerdict, string> = { helped: "text-green", hurt: "text-red", neutral: "text-muted-foreground" };
+
+/** "+0.40R" / "−1.10 pt" / "—". */
+export function formatNewsMove(value: number | null, unit: NewsPriceMove["unit"]) {
+  if (value === null) return "—";
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${Math.abs(value).toFixed(2)}${unit === "R" ? "R" : " pt"}`;
+}
+
+/** One line under a release: before / after the release and the best / worst excursion in its ±2 h window. */
+function NewsPriceLine({ move }: { move: NewsPriceMove }) {
+  const { t } = useI18n();
+  const f = (value: number | null) => formatNewsMove(value, move.unit);
+  return <span className="flex w-full flex-wrap gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-muted-foreground">
+    {move.before !== null && <span>{t("before")} <b className="font-medium text-foreground">{f(move.before)}</b></span>}
+    <span>{t("after")} <b className="font-medium text-foreground">{f(move.after)}</b></span>
+    <span title={t("Best and worst move of the position within 2 hours of the release")}>MFE <b className="font-medium text-green">{f(move.mfe)}</b> / MAE <b className="font-medium text-red">{f(move.mae)}</b></span>
+    {move.spike !== null && <span title={t("High − low in the first 15 minutes after the release")}>{t("spike")} {f(move.spike)}</span>}
+    {move.verdict && <span className={`font-medium ${VERDICT_CLASS[move.verdict]}`}>{t(VERDICT_LABEL[move.verdict])}</span>}
+  </span>;
+}
+
 /** Trade ticket section: red releases within 1 hour of the trade's entry or exit; nothing else. */
-export function TradeNewsSection({ summary, loading, error }: { summary: TradeNewsSummary | undefined; loading: boolean; error: boolean }) {
+export function TradeNewsSection({ summary, loading, error }: { summary: TradeNewsWithPrice | undefined; loading: boolean; error: boolean }) {
   const { t, intl } = useI18n();
   const { timezone } = useTimezone();
   const links = summary ? edgeNewsLinks(summary.links) : [];
@@ -49,6 +74,7 @@ export function TradeNewsSection({ summary, loading, error }: { summary: TradeNe
         <span className="font-medium text-red">{link.currency}</span>
         <span className="min-w-0 flex-1 truncate">{link.title}</span>
         <span className="w-full text-muted-foreground sm:w-auto">{time(link.eventTime)} · {offsetLabel(link, t)}</span>
+        {(() => { const move = summary.price?.find(item => item.eventId === link.eventId); return move ? <NewsPriceLine move={move} /> : null; })()}
       </li>)}</ul>}
   </section>;
 }
