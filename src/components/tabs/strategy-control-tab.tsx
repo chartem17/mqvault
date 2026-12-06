@@ -28,8 +28,8 @@ import { DisciplineMetrics } from "@/components/playbook/discipline-metrics";
 import { windowAt } from "@/lib/playbook/engine";
 import { assessmentsFromAnalysis, withSystemFacts } from "@/lib/strategy-control/trading-system";
 
-type Section = "rules" | "plans" | "analysis";
-const isSection = (value: unknown): value is Section => value === "rules" || value === "plans" || value === "analysis";
+type Section = "rules" | "analysis";
+const isSection = (value: unknown): value is Section => value === "rules" || value === "analysis";
 import { toStrategyControlTrade } from "@/lib/strategy-control/trade-adapter";
 import type { RuleFinding, RuleInstance, StrategyProfile } from "@/lib/strategy-control/types";
 import { StrategyBuilder } from "@/components/strategy-control/strategy-builder";
@@ -135,9 +135,14 @@ export function StrategyControlTab() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(id); }, []);
   const [chosen, setChosen] = useState<Section | null>(null);
-  // `/playbook` and Home's "New plan" open the Plans section through `?section=plans`.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once after hydration
-  useEffect(() => { const requested = new URLSearchParams(window.location.search).get("section"); if (isSection(requested)) setChosen(requested); }, []);
+  // `?section=plans` (`/playbook`, the "p" shortcut, old links) opens the rules with the plans in view.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("section");
+    const section = requested === "plans" ? "rules" : requested;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once after hydration
+    if (isSection(section)) setChosen(section);
+    if (requested === "plans") window.setTimeout(() => document.getElementById("trade-plans")?.scrollIntoView({ block: "start" }), 0);
+  }, []);
   const [planOpen, setPlanOpen] = useState(false);
   /** A new user starts with the rules; once there is a strategy and trades, with the analysis (owner decision 2026-12-06). */
   const section: Section = chosen ?? (activeStrategy && visibleTrades.length ? "analysis" : "rules");
@@ -152,7 +157,7 @@ export function StrategyControlTab() {
   function handleDeleteStrategy() { if (!activeStrategy || saving) return; setStrategyDetailsOpen(false); setSelectedFinding(null); requestDelete(activeStrategy); }
   async function handleDuplicateStrategy() { if (!activeStrategy || !canCreate || saving) return; try { await duplicateStrategy(activeStrategy); } catch { /* The hook exposes the save error. */ } }
   if (builderOpen) return <div className="w-full min-w-0 space-y-6"><div><div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{t("Trade Vault · strategy builder")}</div><h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">{editing ? t("Edit strategy") : t("New strategy")}</h1><p className="mt-2 text-sm text-muted-foreground">{editing ? t("Changes apply to this strategy only; trades are not changed.") : t("Creating a new strategy does not affect existing ones.")}</p></div>{strategiesError ? <div role="alert" className="rounded-xl border border-red/20 bg-red/10 p-4 text-sm text-red">{t(strategiesError)}</div> : null}<fieldset disabled={saving} aria-busy={saving} className="min-w-0 border-0 p-0"><StrategyBuilder key={editing?.id ?? "new"} initial={editing ?? undefined} onSave={handleCreateStrategy} onCancel={() => { setBuilderOpen(false); setEditing(null); }} /></fieldset>{saving ? <p role="status" className="text-sm text-muted-foreground">{t("Saving the strategy…")}</p> : null}</div>;
-  const sections: { value: Section; label: string }[] = [{ value: "rules", label: t("Rules") }, { value: "plans", label: t("Plans") }, { value: "analysis", label: t("Analysis") }];
+  const sections: { value: Section; label: string }[] = [{ value: "rules", label: t("Rules and plans") }, { value: "analysis", label: t("Analysis") }];
   return <>
     {confirmation}
     <div className="w-full min-w-0 space-y-6">
@@ -161,18 +166,16 @@ export function StrategyControlTab() {
         <PlaybookMigrationCard onMoved={refreshAll} />
       <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 2xl:flex-row 2xl:items-center 2xl:justify-between"><div className="flex flex-1 flex-col gap-4 2xl:flex-row 2xl:items-center"><div className="flex min-w-0 items-center gap-3 sm:min-w-[260px]"><span className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t("Strategy")}</span><Select aria-label={t("Strategy")} value={activeStrategy?.id ?? ""} onChange={event => setSelectedStrategyId(event.target.value)} className="min-w-0 flex-1 sm:min-w-[240px]">{strategies.length === 0 ? <option value="">{t("No strategies")}</option> : strategies.map(strategy => <option key={strategy.id} value={strategy.id}>{strategy.name}</option>)}</Select></div><div className="flex min-w-0 items-center gap-3"><div className="truncate text-sm text-muted-foreground">{activeStrategy?.description || t("Short description of the active strategy")}</div>{activeStrategy ? <Button variant="secondary" size="sm" type="button" onClick={() => setStrategyDetailsOpen(true)} >{t("View details")}</Button> : null}</div></div><div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"><Button variant="primary" size="md" type="button" className="col-span-2" onClick={() => openEditor(null)} disabled={!canCreate || saving || loading} >{t("+ Create strategy")}</Button><Button variant="secondary" size="md" type="button" className="whitespace-nowrap px-2 sm:px-4" onClick={() => activeStrategy && openEditor(activeStrategy)} disabled={!activeStrategy || saving || loading} >{t("Edit")}</Button><Button variant="secondary" size="md" type="button" className="whitespace-nowrap px-2 sm:px-4" onClick={() => void handleDuplicateStrategy()} disabled={!canCreate || !activeStrategy || saving || loading} >{t("Duplicate as new")}</Button><Button variant="destructive" size="md" type="button" onClick={handleDeleteStrategy} disabled={!activeStrategy || saving || loading} >{t("Delete")}</Button></div></div>
       {!canCreate ? <p role="status" className="text-sm text-muted-foreground">{t("Pick a specific account in the switcher above to create a strategy.")}</p> : null}
-        {activeAccountId === "all" ? <p role="status" className="text-sm text-muted-foreground">{t("Pick an account to edit its trading windows, risk ladder and plan settings.")}</p> : <section aria-label={t("Trading-system settings")} className="space-y-3"><div><h2 className="m-0 text-base font-semibold">{t("Trading-system settings")}</h2><p className="m-0 mt-1 text-sm text-muted-foreground">{playbook.systemStrategy ? t("Saved in strategy “{name}”: windows, limits, risk ladder and plan checks.", { name: playbook.systemStrategy.name }) : t("This account has no strategy yet: the settings are saved as your general Playbook until you create one.")}</p></div><PlaybookRules config={playbook.config} onSave={saveSystem} /></section>}
-      </>}
-      {section === "plans" && <div className="space-y-8">
         {playbook.plansAvailable === false && <p role="status" className="m-0 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">{t("Trade plans are not stored yet: the database migration for them waits for approval. The rules, the state and the automatic marks already work.")}</p>}
-        <div className="grid gap-10 lg:grid-cols-2">
-          <PlaybookStatus state={accountState} window={tradingWindow} config={playbook.config} onNewPlan={playbook.plansAvailable === false ? undefined : () => setPlanOpen(true)} />
+        <div id="trade-plans" className="grid scroll-mt-24 gap-10 rounded-2xl border border-border bg-card p-4 lg:grid-cols-2">
+          <PlaybookStatus state={accountState} window={tradingWindow} config={playbook.config} compact onNewPlan={playbook.plansAvailable === false ? undefined : () => setPlanOpen(true)} />
           <section aria-label={t("Trade plans")} className="space-y-4"><h2 className="m-0 text-base font-semibold">{t("Trade plans")}</h2>
             {playbook.plansError && <p role="alert" className="m-0 text-sm text-red">{t(playbook.plansError)}</p>}
             <PlansList plans={accountPlans} match={playbook.match} onPatch={playbook.patchPlan} onDelete={playbook.deletePlan} />
           </section>
         </div>
-      </div>}
+        {activeAccountId === "all" ? <p role="status" className="text-sm text-muted-foreground">{t("Pick an account to edit its trading windows, risk ladder and plan settings.")}</p> : <section aria-label={t("Trading-system settings")} className="space-y-3"><div><h2 className="m-0 text-base font-semibold">{t("Trading-system settings")}</h2><p className="m-0 mt-1 text-sm text-muted-foreground">{playbook.systemStrategy ? t("Saved in strategy “{name}”: windows, limits, risk ladder and plan checks.", { name: playbook.systemStrategy.name }) : t("This account has no strategy yet: the settings are saved as your general Playbook until you create one.")}</p></div><PlaybookRules config={playbook.config} onSave={saveSystem} /></section>}
+      </>}
       {section === "analysis" && <>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div className="flex min-w-0 items-center gap-3"><span className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t("Strategy")}</span><Select aria-label={t("Strategy")} value={activeStrategy?.id ?? ""} onChange={event => setSelectedStrategyId(event.target.value)} className="min-w-0 flex-1 sm:min-w-[240px]">{strategies.length === 0 ? <option value="">{t("No strategies")}</option> : strategies.map(strategy => <option key={strategy.id} value={strategy.id}>{strategy.name}</option>)}</Select></div><div className="grid grid-cols-2 gap-3">{(["start", "end"] as const).map(key => <label key={key} className="min-w-0 rounded-2xl border border-border bg-card px-3 py-3 sm:px-4"><div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{key === "start" ? t("From") : t("To")}</div><DateTimeField type="date" value={period[key]} aria-label={key === "start" ? t("From") : t("To")} onChange={day => setPeriod(current => ({ ...current, [key]: day }))} className="mt-2" /></label>)}</div></div>
       {loading ? <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">{t("Loading trades and strategies…")}</div> : error ? <div role="alert" className="rounded-2xl border border-red/20 bg-red/10 p-6 text-sm text-red">{t("Could not load data: {error}", { error: t(error) })}</div> : !activeStrategy || !analysis ? <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">{t("This account has no saved strategies yet. Create the first one in Rules.")}</div> : <>

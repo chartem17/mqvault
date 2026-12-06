@@ -17,7 +17,7 @@ export const FAQ: FaqSection[] = [
     { q: msg("I entered the wrong time zone for an account"), a: msg("The broker's time zone is used to read times you type by hand or import from a file. For MT5 Bridge it is detected from the broker's server automatically when the account is created. If times look shifted, tell us which account rather than changing anything.") },
   ] },
   { id: "home", title: msg("Home"), items: [
-    { q: msg("What is on Home?"), a: msg("Today at a glance: the day dial with the trading sessions, today's result and trades, the checklist before you trade, monthly goals, the review streak and a weekly report. For a prop account it also shows how much room is left to the daily and total loss limits.") },
+    { q: msg("What is on Home?"), a: msg("Today at a glance: the day dial with the trading sessions, today's result and trades, today by your trading system with the next red news, monthly goals, the review streak and a weekly report. For a prop account it also shows how much room is left to the daily and total loss limits.") },
     { q: msg("What is the weekly report?"), a: msg("A summary of the past week: result, best and worst trade, discipline (trades reviewed, rules broken) and what to work on. Open it from the card on Home; arrows switch between weeks.") },
   ] },
   { id: "overview", title: msg("Overview"), items: [
@@ -33,7 +33,7 @@ export const FAQ: FaqSection[] = [
   ] },
   { id: "playbook", title: msg("Playbook"), items: [
     { q: msg("What is Playbook?"), a: msg("Playbook keeps the rules of your trading system in one place: trading windows, limits per day, the risk ladder and the entry model. It shows the state right now \u2014 whether you may trade, how many trades and stops are left today and which risk applies.") },
-    { q: msg("What is a trade plan?"), a: msg("A checklist you fill in before the entry: context, point of interest, reaction, structure break, entry, stop, target, risk and a screenshot link. It can be saved only when every point is met; the server checks it again with its own clock and data.") },
+    { q: msg("What is a trade plan?"), a: msg("A checklist you fill in before the entry. It starts with the day checklist (once a day), then: context, point of interest, reaction, structure break, entry, stop, target, risk and a screenshot link. It can be saved only when every point is met; the server checks it again with its own clock and data.") },
     { q: msg("How are plans matched with trades?"), a: msg("Automatically, when a trade from CSV or MT5 Bridge arrives: the same account, symbol and direction, entry within minutes to hours after the plan and a price close to the planned one. You can also link a plan to a trade by hand; a manual link wins.") },
     { q: msg("Which trades are marked as breaking the system?"), a: msg("Trades without a plan, outside a trading window, over the daily trade or stop limit, with RR below the minimum, risk not following the ladder, or closed by hand at break-even. You can add your own marks to a trade, such as a moved target or an early break-even.") },
   ] },
@@ -71,7 +71,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { date: "2026-11-11", items: [
     msg("Accounts: sign up with e-mail or Google; your journal is private to you."),
     msg("New sidebar with page search (Ctrl/⌘K), profile and settings pages."),
-    msg("Home: getting started, a checklist before you trade, monthly goals and a review streak."),
+    msg("Home: getting started, today by your trading system, monthly goals and a review streak."),
     msg("Settings: hide amounts, number format, week start, default account and risk, export of your data."),
   ] },
   { date: "2026-11-09", items: [

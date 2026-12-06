@@ -18,7 +18,6 @@ import { fmt } from "@/lib/journal/utils-trade";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { NewsWindowWarning, NextNewsRow, useRedNews } from "@/components/home/next-news";
 import { Onboarding } from "@/components/home/onboarding";
-import { PreSessionChecklist } from "@/components/home/pre-session-checklist";
 import { MonthlyGoals } from "@/components/home/monthly-goals";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { usePlaybook } from "@/hooks/use-playbook";
@@ -59,7 +58,7 @@ export function HomeTab() {
   }, [activeStrategy]);
   const redNews = useRedNews(now, blackoutMinutes);
   const breakevenR = useBreakevenR();
-  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, undefined, breakevenR), [visibleTrades, timezone, now, breakevenR]);
+  const today = useMemo(() => summarizeToday(visibleTrades, timezone, now, breakevenR), [visibleTrades, timezone, now, breakevenR]);
   const days = useMemo(() => lastDays(visibleTrades, timezone, 14, now), [visibleTrades, timezone, now]);
   const unmarked = useMemo(() => unmarkedTrades(visibleTrades), [visibleTrades]);
   const recentUnmarked = useMemo(() => [...unmarked].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 5), [unmarked]);
@@ -128,10 +127,8 @@ export function HomeTab() {
       <PlaybookStatus title={t("Today by the trading system")} state={playbookState} window={playbookWindow} config={playbook.config}
         onNewPlan={playbook.plansAvailable === false ? undefined : () => setPlanOpen(true)}
         rows={<NextNewsRow now={now} news={redNews} />} after={<NewsWindowWarning now={now} news={redNews} />} />
-      <PreSessionChecklist today={todayKey} />
+      <MonthlyGoals timezone={timezone} now={now} />
     </div>
-
-    <MonthlyGoals timezone={timezone} now={now} />
 
     <section aria-label={t("Summary")} className="flex flex-wrap gap-x-14 gap-y-8">
       <Figure value={fmt.usd(net)} label={t("Net P&L")} color={net === 0 ? undefined : net > 0 ? POS : NEG} />

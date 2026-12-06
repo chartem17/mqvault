@@ -5,6 +5,9 @@ import { createPortal } from "react-dom";
 import { Check, Lock, X } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useTrades } from "@/hooks/use-trades";
+import { useTimezone } from "@/components/providers/timezone-provider";
+import { PreSessionChecklist } from "@/components/playbook/pre-session-checklist";
+import { zonedParts } from "@/lib/time/timezone";
 import { PlanRejected } from "@/hooks/use-playbook";
 import { useMediaQuery, PHONE_QUERY } from "@/hooks/use-media-query";
 import { dialogSurface } from "@/components/ui/dialog-styles";
@@ -63,6 +66,7 @@ const numberOrNull = (value: string) => { const n = Number(value.replace(",", ".
 export function PlanForm({ open, accountId, config, stateFor, onSave, onClose }: Props) {
   const { t } = useI18n();
   const { accounts } = useTrades();
+  const { timezone } = useTimezone();
   const phone = useMediaQuery(PHONE_QUERY);
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -118,6 +122,8 @@ export function PlanForm({ open, accountId, config, stateFor, onSave, onClose }:
         <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("Close")}><X className="h-4 w-4" /></Button>
       </header>
       <ol className="m-0 min-h-0 flex-1 overflow-y-auto px-5 py-1">
+        {/* Step one of every plan: the day checklist (ADR 0033), ticked once a day and folded after that. */}
+        <li className="list-none border-b border-border/60 py-4"><PreSessionChecklist today={zonedParts(now, timezone).date} /></li>
         <Item n={0} check={byId.get("basics")}>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
             <Select aria-label={t("Account")} value={draft.account_id} onChange={event => set("account_id", event.target.value)}>
