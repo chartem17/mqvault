@@ -38,7 +38,7 @@ input int    InpMarketPollSec = 10;                               // Send change
 input string InpNewsSymbols      = MKT_NEWS_DEFAULT_SYMBOLS;      // Canonical symbols (empty = off)
 input string InpNewsSymbolMap    = MKT_NEWS_DEFAULT_MAP;          // Canonical=server name where they differ
 input int    InpNewsBackfillDays = 90;                            // First start: days of windows to backfill
-input int    InpNewsMaxMemoryMB  = 400;                           // Pause while the terminal uses more memory
+input int    InpNewsMaxGrowthMB  = 100;                           // Pause while terminal memory grew more than this
 
 
 bool     g_marketOn     = false;
@@ -322,7 +322,7 @@ int OnInit()
          g_marketOn = true;
          if(InpNewsSymbols != "")
            {
-            string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxMemoryMB);
+            string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxGrowthMB);
             if(newsProblem != "")
               {
                g_newsStatus = newsProblem;

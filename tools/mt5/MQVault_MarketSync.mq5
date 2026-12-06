@@ -28,7 +28,7 @@ input int    InpBatchBars   = 1500;                               // Candles per
 input string InpNewsSymbols      = MKT_NEWS_DEFAULT_SYMBOLS;         // News windows (ADR 0032): canonical symbols, empty = off
 input string InpNewsSymbolMap    = MKT_NEWS_DEFAULT_MAP;             // Canonical=server name where they differ
 input int    InpNewsBackfillDays = 90;                               // First start: days of windows to backfill
-input int    InpNewsMaxMemoryMB  = 400;                              // Pause while the terminal uses more memory
+input int    InpNewsMaxGrowthMB  = 100;                              // Pause while terminal memory grew more than this
 
 int OnInit()
   {
@@ -40,7 +40,7 @@ int OnInit()
      }
    if(InpNewsSymbols != "")
      {
-      string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxMemoryMB);
+      string newsProblem = MktNewsInit(InpNewsSymbols, InpNewsSymbolMap, InpNewsBackfillDays, InpNewsMaxGrowthMB);
       if(newsProblem != "")
          Print("MQVault news windows disabled: " + newsProblem);
      }
